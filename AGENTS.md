@@ -159,3 +159,11 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
 - Real firmada hisob-kitoblar hujjat kesimida emas, shuning uchun qarz yoshi `RecordsWithExtDimensions` (faqat GET, tashkilot filtri) bo'yicha oxirgi 180 kun provodkalaridan FIFO bilan hisoblanadi (`fifo_split`); undan eski qism `age_beyond` (180+). Bu taxmin, UI/PDF'da “FIFO” deb belgilanadi.
 - Foyda-zarar endi `AccountingRegister_Хозрасчетный/DrCrTurnovers` dan bitta GET bilan ($select faqat schyotlar — 1C субконто bo'yicha bo'lmaydi; $top/$skip/$orderby qo'ymang, orderby bilan 1C timeout beradi). Oktyabr natijasi eski provodka usuli bilan tiyinigacha mos; 25 s → 1,3 s, yillik davr ham ishlaydi.
 - Davr oxiri kelajakda bo'lsa 400 emas, bugungi kunga qisqartiriladi (firma egasi butun yilni tanlaganda hech narsa ko'rinmagan edi). Sana maydonlarida `max=bugun`.
+
+## Claude: Claude uchun MCP server (2026-11-28)
+- `mcp_server.py` (FastMCP, stdio): `firmalar_royxati`, `biznes_holati`, `qarzlar`, `ombor`, `hujjatlar`, `hujjat` — hammasi
+  `services_business` orqali faqat GET, `readOnlyHint`. Firma ruxsati `BUXGALTER_MCP_FIRMS`. Vaqtinchalik `core.Session`,
+  web/Telegram sessiyalariga tegmaydi. Loglar stderr'ga (stdout — protokol). Yozish vositasi qo'shmang.
+- `requirements-mcp.txt`, yo'riqnoma `docs/claude-mcp.md`, testlar `tests/test_mcp_server.py` (sun'iy 1C).
+- Haqiqiy MCP mijozi bilan stdio orqali vositalar ro'yxati va firmalar tekshirildi; jonli 1C javobi tekshirilmadi —
+  o'sha paytda 1c.uzcloud.uz bu Mac'dan javob bermadi (curl timeout). 1C ochilgach qayta sinash kerak.
