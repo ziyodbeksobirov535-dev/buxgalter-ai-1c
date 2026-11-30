@@ -13,6 +13,7 @@ javob beradi: firma egasi dashboardidagi o'qish yo'li (tashkilot STIR/GUID teksh
 | `ombor` | Tovar qoldig'i: MXIK, miqdor, qiymat |
 | `hujjatlar` | Davrdagi sotuv/xarid/bank/kassa/faktura hujjatlari (50 tadan) |
 | `hujjat` | Bitta hujjatning tovar qatorlari va to'lov maqsadi |
+| `tovar_kartochkasi` | Tovar oboroti: davr boshi/oxiri qoldig'i, har bir kirim/chiqim (hujjat, kontragent, miqdor, narx) |
 
 ## O'rnatish
 ```bash
@@ -33,7 +34,8 @@ javob beradi: firma egasi dashboardidagi o'qish yo'li (tashkilot STIR/GUID teksh
   }
 }
 ```
-Claude Desktop'ni to'liq yopib qayta oching. Chatda: «Firmamning bugungi qarzdorlari kim?».
+Claude Desktop'ni to'liq yopib qayta oching. Chatda: «Firmamning bugungi qarzdorlari kim?», «1x150 kabelning
+yil boshidan kartochkasini ko'rsat».
 
 ### Claude Code
 ```bash

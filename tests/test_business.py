@@ -423,3 +423,66 @@ def test_fifo_moves_are_cached_between_refreshes(live):
     n=sum('RecordsWithExtDimensions' in str(c[1]) for c in live.t.calls)
     asyncio.run(b.build(core.Session('synthetic',1),refresh=True))
     assert n and sum('RecordsWithExtDimensions' in str(c[1]) for c in live.t.calls)==n
+
+
+ITEM='22222222-2222-2222-2222-222222222222'
+
+
+class ItemTransport(Transport):
+    # Tovar kartochkasi: 10 dona xarid (Dt 2910 / Kt 6010), 4 dona sotuv (Dt 9120 / Kt 2910), bugungi qoldiq 6.
+    async def query(self,entity,conds,top=None,skip=0,orderby=None):
+        if entity==E_NOMENCLATURE:
+            self.calls.append(('GET',entity,conds))
+            q=conds[0].value
+            items=[{'Ref_Key':ITEM,'Description':'Synthetic cable 1х150','КодИзКлассификатора':'00000000000000001','ЕдиницаИзмерения_Key':'unit'},
+                   {'Ref_Key':'33333333-3333-3333-3333-333333333333','Description':'Synthetic cable 1х240'},
+                   {'Ref_Key':'folder','Description':'Synthetic cable group','IsFolder':True}]
+            return [i for i in items if q in i['Description']]
+        return await super().query(entity,conds,top,skip,orderby)
+    async def _request(self,method,path):
+        self.calls.append((method,path));assert method=='GET'
+        f=parse_qs(urlsplit(path).query)['$filter'][0]
+        assert ORG in f and '$top' not in parse_qs(urlsplit(path).query)
+        cast="cast(guid'"+ITEM+"', '"+E_NOMENCLATURE+"')"
+        row=lambda **k:dict({'Организация_Key':ORG,'Active':True,'LineNumber':'1'},**k)
+        if 'RecordsWithExtDimensions' in path:
+            if 'ExtDimensionDr1 eq '+cast in f:
+                return {'value':[row(Period=TODAY.isoformat()+'T09:00:00',Recorder='buy1',Recorder_Type='StandardODATA.'+E_PURCHASE,
+                                     AccountDr_Key='2910',КоличествоDr=10,Сумма=1000)]}
+            if 'ExtDimensionCr1 eq '+cast in f:
+                return {'value':[row(Period=TODAY.isoformat()+'T12:00:00',Recorder='sale1',
+                                     Recorder_Type='StandardODATA.Document_РеализацияТоваровУслуг',AccountCr_Key='2910',КоличествоCr=3,Сумма=300),
+                                 row(Period=TODAY.isoformat()+'T12:00:00',Recorder='sale1',LineNumber='2',
+                                     Recorder_Type='StandardODATA.Document_РеализацияТоваровУслуг',AccountCr_Key='2910',КоличествоCr=1,Сумма=100),
+                                 row(Period=TODAY.isoformat()+'T12:00:00',Recorder='cost1',Recorder_Type='StandardODATA.Document_X',
+                                     AccountCr_Key='9120',КоличествоCr=4,Сумма=400)]}
+            return {'value':[]}
+        if 'Balance' in path:
+            return {'value':[row(Account_Key='2910',КоличествоBalance=6,СуммаBalance=600)] if 'ExtDimension1 eq '+cast in f else []}
+        return await super()._request(method,path)
+    async def get(self,entity,key):
+        if key in ('buy1','sale1'):
+            self.calls.append(('GET',entity,key))
+            return {'Ref_Key':key,'Организация_Key':ORG,'Number':key.upper(),'Date':TODAY.isoformat(),'Контрагент_Key':'cp1',
+                    'Товары':[{'Номенклатура_Key':ITEM,'Количество':10 if key=='buy1' else 3,'Сумма':1100 if key=='buy1' else 390}]
+                             +([{'Номенклатура_Key':ITEM,'Количество':1,'Сумма':130}] if key=='sale1' else [])}
+        if entity=='Catalog_КлассификаторЕдиницИзмерения':return {'Description':'m'}
+        return await super().get(entity,key)
+
+
+def test_item_card_opening_moves_closing_and_prices(live):
+    live.t=ItemTransport()
+    card=asyncio.run(b.item_movements(core.Session('synthetic',1),'Synthetic cable 1x150'))
+    assert card['tovar']=='Synthetic cable 1х150' and card['birlik']=='m' and card['mxik']=='00000000000000001'
+    assert (card['boshlangich_qoldiq'],card['kirim_jami'],card['chiqim_jami'],card['oxirgi_qoldiq'])==(0,10,4,6)
+    buy,sale=card['harakatlar']
+    assert buy['kirim']==10 and buy['hujjatdagi_summa']==1100 and buy['kontragent']=='Synthetic cp1'
+    assert sale['chiqim']==4 and sale['hisob_summa']==400 and sale['hujjatdagi_summa']==520 and sale['hujjat']=='sotuv'
+    assert all(c[0]=='GET' for c in live.t.calls)
+
+
+def test_item_card_lists_variants_when_ambiguous(live):
+    live.t=ItemTransport()
+    card=asyncio.run(b.item_movements(core.Session('synthetic',1),'Synthetic cable'))
+    assert card['topildi']==2 and {v['tovar'] for v in card['variantlar']}=={'Synthetic cable 1х150','Synthetic cable 1х240'}
+    assert not any('RecordsWithExtDimensions' in str(c[1]) for c in live.t.calls)

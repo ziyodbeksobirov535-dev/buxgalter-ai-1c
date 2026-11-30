@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 import core
 import db
-from services_1c import (Cond, DT, Guid, ODataError, OfflineOData, E_ACCOUNTS, E_COUNTERPARTY, E_NOMENCLATURE,
+from services_1c import (Cast, Cond, DT, Guid, ODataError, OfflineOData, E_ACCOUNTS, E_COUNTERPARTY, E_NOMENCLATURE,
                          E_REGISTER, E_REGISTER_ROWS, OneCService, encode_query, render_filter)
 from services_insight import DOC_TYPES
 
@@ -402,6 +402,103 @@ async def build(session, start='', end='', refresh=False):
         if len(CACHE) > 100: CACHE.clear()
         CACHE[key] = clock.monotonic(),deepcopy(out)
         return out
+
+
+STOCK_PREFIXES = ('10', '28', '29')
+DOC_KIND = {v: k for k, v in DOC_TYPES.items()}
+
+
+def _norm(text):
+    return str(text or '').casefold().replace('х', 'x').replace(' ', '')
+
+
+async def _item_rows(reader, path, flt):
+    params = {'$format': 'json', '$filter': render_filter(flt)}
+    body = await reader.onec.t._request('GET', path + '?' + encode_query(params))
+    rows = body.get('value')
+    if not isinstance(rows, list): raise ValueError('1C javobi noto‘g‘ri')
+    if len(rows) > LIMIT: raise ValueError('1C o‘qish chegarasi oshdi; davrni kichraytiring')
+    reader.check_org(rows)
+    return rows
+
+
+async def find_items(reader, query):
+    # Nomenklatura nomi bo'yicha (kirill/lotin «х/x» ikkala yozuvi ham sinaladi); guruhlar chiqariladi.
+    q = str(query or '').strip()
+    if len(q) < 2: raise ValueError('Tovar nomidan kamida 2 belgi yozing')
+    found = {}
+    for variant in dict.fromkeys([q, q.replace('x', 'х').replace('X', 'Х'), q.replace('х', 'x').replace('Х', 'X')]):
+        for r in await reader.onec.t.query(E_NOMENCLATURE, [Cond('Description', 'substringof', variant)], top=50):
+            if not r.get('IsFolder') and r.get('Ref_Key'): found[r['Ref_Key']] = r
+    exact = [r for r in found.values() if _norm(r.get('Description')) == _norm(q)]
+    return exact or sorted(found.values(), key=lambda r: str(r.get('Description')))
+
+
+async def item_movements(session, query, start='', end=''):
+    """Tovar kartochkasi: davr boshi/oxiri qoldig'i va har bir kirim/chiqim (hujjat, kontragent, miqdor, summa)."""
+    a, b = period(start, end)
+    async with LOCKS.setdefault(session.firm_id, asyncio.Lock()):
+        reader = Reader(onec_for(session.firm_id), db.firm_settings(session.firm_id)['inn'], shared_refs(session.firm_id))
+        await reader.ready()
+        if reader.onec.mode != 'live': raise ValueError('Tovar kartochkasi faqat jonli 1C ulanishida ishlaydi')
+        items = await find_items(reader, query)
+        if not items: return {'topildi': 0, 'variantlar': []}
+        if len(items) > 1:
+            return {'topildi': len(items), 'izoh': 'Bir nechta tovar topildi — aniq nomini yozing.',
+                    'variantlar': [{'tovar': r.get('Description'), 'mxik': r.get('КодИКПУ') or r.get('КодИзКлассификатора') or ''}
+                                   for r in items[:30]]}
+        item = items[0]
+        key = item['Ref_Key']
+        uuid.UUID(key)
+        org = Cond('Организация_Key', 'eq', Guid(reader.org['Ref_Key']))
+        cast = Cast(key, E_NOMENCLATURE)
+        span = quote(f"{E_REGISTER}/RecordsWithExtDimensions(StartPeriod=datetime'{datetime.combine(a, time.min):%Y-%m-%dT%H:%M:%S}',"
+                     f"EndPeriod=datetime'{datetime.combine(b, time(23, 59, 59)):%Y-%m-%dT%H:%M:%S}')", safe="(),='/")
+        moves, seen = [], set()
+        for col, sign in (('Dr', 1), ('Cr', -1)):
+            for i in (1, 2, 3):
+                for r in await _item_rows(reader, span, [org, Cond(f'ExtDimension{col}{i}', 'eq', cast)]):
+                    if r.get('Active') is False: continue
+                    code = await reader.code(r.get(f'Account{col}_Key'))
+                    if not code.startswith(STOCK_PREFIXES): continue
+                    sig = (r.get('Recorder'), r.get('LineNumber'), col)
+                    if sig in seen: continue
+                    seen.add(sig)
+                    moves.append((r, col, sign, code))
+        end_path = quote(f"{E_REGISTER}/Balance(Period=datetime'{datetime.combine(b, time(23, 59, 59)):%Y-%m-%dT%H:%M:%S}')", safe="(),='/")
+        close_qty, close_sum = 0., 0.
+        for i in (1, 2, 3):
+            for r in await _item_rows(reader, end_path, [org, Cond(f'ExtDimension{i}', 'eq', cast)]):
+                if (await reader.code(r.get('Account_Key'))).startswith(STOCK_PREFIXES):
+                    close_qty += amount(r.get('КоличествоBalance') or 0); close_sum += amount(r.get('СуммаBalance') or 0)
+        rows, by_doc = [], {}
+        for r, col, sign, code in moves:
+            entity = str(r.get('Recorder_Type') or '').split('.')[-1]
+            doc = await reader.ref(entity, r.get('Recorder')) if entity.startswith('Document_') else {}
+            if doc: reader.check_org([doc])
+            cp = await reader.ref(E_COUNTERPARTY, OneCService.counterparty_of(doc)) if doc else {}
+            lines = [l for l in (doc.get('Товары') or []) if l.get('Номенклатура_Key') == key]
+            qty = amount(r.get('Количество' + col) or 0)
+            # Bir hujjatdagi bir necha qator (partiya/ombor) bitta qatorga: hujjat summasi ikki marta sanalmasin.
+            row = by_doc.get((r.get('Recorder'), col))
+            if row is None:
+                row = by_doc[(r.get('Recorder'), col)] = {
+                    'sana': str(r.get('Period'))[:10], 'hujjat': DOC_KIND.get(entity, entity.replace('Document_', '')),
+                    'raqam': doc.get('Number') or '', 'kontragent': cp.get('Description') or '', 'stir': cp.get('ИНН') or '',
+                    'kirim': 0., 'chiqim': 0., 'schyot': code, 'hisob_summa': 0.,
+                    'hujjatdagi_summa': round(sum(amount(l.get('Сумма') or 0) for l in lines), 2) if lines else None}
+                rows.append(row)
+            row['kirim' if sign > 0 else 'chiqim'] += qty
+            row['hisob_summa'] = round(row['hisob_summa'] + amount(r.get('Сумма') or 0), 2)
+        rows.sort(key=lambda x: (x['sana'], x['raqam']))
+        total_in = round(sum(x['kirim'] for x in rows), 3)
+        total_out = round(sum(x['chiqim'] for x in rows), 3)
+        unit = await reader.ref('Catalog_КлассификаторЕдиницИзмерения', item.get('ЕдиницаИзмерения_Key'))
+        return {'tovar': item.get('Description'), 'mxik': item.get('КодИКПУ') or item.get('КодИзКлассификатора') or '', 'birlik': unit.get('Description') or '',
+                'davr': {'from': a.isoformat(), 'to': b.isoformat()},
+                'boshlangich_qoldiq': round(close_qty - total_in + total_out, 3), 'kirim_jami': total_in,
+                'chiqim_jami': total_out, 'oxirgi_qoldiq': round(close_qty, 3), 'oxirgi_qoldiq_summa': round(close_sum, 2),
+                'harakatlar': rows}
 
 
 async def income_only(session, start='', end=''):

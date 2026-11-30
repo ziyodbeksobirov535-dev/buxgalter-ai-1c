@@ -24,7 +24,7 @@ def clean_mcp():
 def test_tools_are_registered_read_only():
     tools = run(m.mcp.list_tools())
     names = {t.name for t in tools}
-    assert names == {'firmalar_royxati', 'biznes_holati', 'qarzlar', 'ombor', 'hujjatlar', 'hujjat'}
+    assert names == {'firmalar_royxati', 'biznes_holati', 'qarzlar', 'ombor', 'hujjatlar', 'hujjat', 'tovar_kartochkasi'}
     assert all(t.annotations.readOnlyHint and not t.annotations.destructiveHint for t in tools)
 
 
@@ -105,3 +105,14 @@ def test_waits_politely_while_first_load_runs(live):
 
 def test_search_ignores_cyrillic_latin_x_and_spaces():
     assert m.matches(m.norm('АПвПу 1x150'), 'АПвПу 1х150мк/25') and not m.matches(m.norm('1x240'), 'АПвПу 1х150')
+
+
+def test_busy_1c_lock_gives_clear_message(live):
+    async def go():
+        lock = b.LOCKS.setdefault(1, asyncio.Lock())
+        await lock.acquire()
+        try: await m.wait_free(1, seconds=0.1)
+        finally: lock.release()
+    with pytest.raises(ValueError, match='fonda yangilanmoqda'):
+        run(go())
+    assert not live.t.calls

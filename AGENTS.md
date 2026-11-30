@@ -173,3 +173,7 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
   tugamagan bo'lsa 40 s kutib aniq xabar qaytaradi. Boshqa davr foydasi `business.income_only` (faqat DrCrTurnovers).
   FIFO provodkalari `shared_refs` da keshlanadi (`FIFO_TTL`, web 15 daq, MCP 1 soat). MCP TTL sozlamalari faqat
   `__main__` da, testlarga ta'sir qilmaydi. Qidiruv `norm()` — kirill/lotin «х/x», bo'shliq, registr.
+- `tovar_kartochkasi` (`business.item_movements`): nomenklatura `substringof` bilan topiladi (kirill/lotin «х/x»), bir nechta
+  bo'lsa variantlar qaytadi. Harakat `RecordsWithExtDimensions` + `ExtDimension{Dr|Cr}{1..3} eq cast(guid, Catalog_Номенклатура)`,
+  oxirgi qoldiq `Balance` shu filtr bilan (har biri ~0,2 s); faqat 10/28/29 schyotlari. Bir hujjat qatorlari birlashtiriladi;
+  narx hujjatning `Товары` qatoridan. MCP vositalari 1C qulfi band bo'lsa 45 s dan keyin aniq xabar beradi (`wait_free`).

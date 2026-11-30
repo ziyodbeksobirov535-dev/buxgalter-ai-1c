@@ -94,6 +94,15 @@ async def snapshot(firm_id):
     return data
 
 
+async def wait_free(firm_id, seconds=45):
+    # Fonda yangilash 1C qulfini ushlab turgan bo'lsa, Claude'ning ~60 s chegarasidan oldin aniq javob beramiz.
+    lock = business.LOCKS.get(firm_id)
+    for _ in range(int(seconds * 4)):
+        if not lock or not lock.locked(): return
+        await asyncio.sleep(0.25)
+    raise ValueError('1C hozir fonda yangilanmoqda (bir vaqtda bitta so‘rov). Bir daqiqadan keyin qayta so‘rang.')
+
+
 def norm(text):
     # Kirill/lotin «х/x», bo'shliq va registr farqi qidiruvga xalaqit bermasin.
     return str(text or '').casefold().replace('х', 'x').replace(' ', '')
@@ -126,6 +135,7 @@ async def biznes_holati(firma_id: int, date_from: str = '', date_to: str = '', y
     a, b = business.period(date_from, date_to)
     income = d['income']
     if [a.isoformat(), b.isoformat()] != [d['period']['from'], d['period']['to']]:
+        await wait_free(firma_id)
         income = (await business.income_only(session_for(firma_id), a.isoformat(), b.isoformat()))['income']
     bal, debts = d['balances'] or {}, (d['balances'] or {}).get('debts', [])
     totals = {SIDES[s]: round(sum(r['amount'] for r in debts if r['side'] == s), 2) for s in SIDES}
@@ -169,18 +179,32 @@ async def ombor(firma_id: int, qidiruv: str = '', limit: int = 50) -> dict:
 
 
 @mcp.tool(annotations=READ_ONLY)
+async def tovar_kartochkasi(firma_id: int, tovar: str, date_from: str = '', date_to: str = '') -> dict:
+    """Tovar kartochkasi (oborot): davr boshi va oxiridagi qoldiq, har bir kirim/chiqim — sana, hujjat turi va raqami,
+    kontragent, miqdor, hisobdagi summa (sotuvda tannarx) va hujjatdagi summa (sotuv/xarid narxi). tovar: nomi yoki uning
+    qismi; bir nechta tovar topilsa variantlar qaytadi — aniq nom bilan qayta chaqiring. Bo'sh sana — joriy oy."""
+    session = session_for(firma_id)
+    await wait_free(firma_id)
+    return await business.item_movements(session, tovar, date_from, date_to)
+
+
+@mcp.tool(annotations=READ_ONLY)
 async def hujjatlar(firma_id: int, turi: str, date_from: str = '', date_to: str = '', qidiruv: str = '',
                     sahifa: int = 1) -> dict:
     """Davrdagi 1C hujjatlari ro'yxati (50 tadan, yangisi birinchi). turi: sotuv, xarid, bank_kirim, bank_chiqim,
     kassa_kirim, kassa_chiqim, kirim_faktura, chiqim_faktura. qidiruv: raqam, kontragent yoki STIR."""
-    return await business.documents(session_for(firma_id), turi, date_from, date_to, max(1, int(sahifa)), qidiruv)
+    session = session_for(firma_id)
+    await wait_free(firma_id)
+    return await business.documents(session, turi, date_from, date_to, max(1, int(sahifa)), qidiruv)
 
 
 @mcp.tool(annotations=READ_ONLY)
 async def hujjat(firma_id: int, turi: str, hujjat_id: str) -> dict:
     """Bitta hujjat tafsiloti: tovar qatorlari (nomi, MXIK, miqdor, summa, QQS) va to'lov maqsadi.
     hujjat_id — hujjatlar natijasidagi id."""
-    return await business.document(session_for(firma_id), turi, hujjat_id)
+    session = session_for(firma_id)
+    await wait_free(firma_id)
+    return await business.document(session, turi, hujjat_id)
 
 
 if __name__ == '__main__':
