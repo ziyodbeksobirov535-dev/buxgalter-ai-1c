@@ -7,6 +7,8 @@ Ruxsat etilgan firmalar: BUXGALTER_MCP_FIRMS="2,5" (bo'sh bo'lsa — barcha faol
 """
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
 import logging
 import os
 import sys
@@ -26,7 +28,23 @@ SIDES = {'receivable': 'Bizga to‘lanadigan (debitorlik)', 'payable': 'Biz to�
          'advance_paid': 'Berilgan avans', 'advance_received': 'Olingan avans',
          'unclassified_debit': 'Tasniflanmagan debet', 'unclassified_credit': 'Tasniflanmagan kredit'}
 
-mcp = FastMCP('buxgalter-1c', instructions=(
+# Kontragent/tovar nomlari kam o'zgaradi; yangi kalitlar baribir 1C dan o'qiladi. MCP jarayoni uzoq yashaydi.
+business.REF_TTL = 8 * 3600
+
+
+@asynccontextmanager
+async def warmup(_app):
+    # Claude birinchi savol berguncha nomlar keshga olinadi: birinchi chaqiruv ~1,5 daqiqa, Claude esa kutmasligi mumkin.
+    async def run():
+        for f in allowed_firms():
+            try: await business.build(core.Session(f'mcp_f{f["id"]}', f['id']))
+            except Exception as e: logging.getLogger('buxgalter.mcp').warning('Oldindan yuklash: %s', type(e).__name__)
+    task = asyncio.create_task(run())
+    try: yield {}
+    finally: task.cancel()
+
+
+mcp = FastMCP('buxgalter-1c', lifespan=warmup, instructions=(
     "O'zbekiston 1C:Buxgalteriya 3.0 dan real vaqtda faqat o'qish. Avval firmalar_royxati bilan firma_id ni oling. "
     "Summalar so'mda. Sana YYYY-MM-DD; bo'sh bo'lsa joriy oy. Qarz yoshi hujjat kesimi bo'lmasa FIFO taxmini. "
     "Hech qanday hujjat yaratilmaydi yoki o'zgartirilmaydi."))

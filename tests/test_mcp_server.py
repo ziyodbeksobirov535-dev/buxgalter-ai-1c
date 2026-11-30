@@ -50,3 +50,14 @@ def test_firm_allowlist_and_bad_side(live, monkeypatch):
 def test_mcp_session_is_not_stored(live):
     run(m.biznes_holati(1))
     assert not any(sid.startswith('mcp_') for sid in core.SESSIONS)
+
+
+def test_warmup_preloads_allowed_firm(live, monkeypatch):
+    monkeypatch.setenv('BUXGALTER_MCP_FIRMS', '1')
+    async def go():
+        async with m.warmup(m.mcp):
+            for _ in range(50):
+                if b.CACHE: break
+                await asyncio.sleep(0.01)
+    run(go())
+    assert b.CACHE and all(c[0] == 'GET' for c in live.t.calls)

@@ -166,4 +166,5 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
   web/Telegram sessiyalariga tegmaydi. Loglar stderr'ga (stdout — protokol). Yozish vositasi qo'shmang.
 - `requirements-mcp.txt`, yo'riqnoma `docs/claude-mcp.md`, testlar `tests/test_mcp_server.py` (sun'iy 1C).
 - Haqiqiy MCP mijozi bilan stdio orqali vositalar ro'yxati va firmalar tekshirildi; jonli 1C javobi tekshirilmadi —
-  o'sha paytda 1c.uzcloud.uz bu Mac'dan javob bermadi (curl timeout). 1C ochilgach qayta sinash kerak.
+  keyin jonli 1C'da stdio orqali 5 vosita sinaldi. Birinchi to'liq yuklash ~90 s bo'lgani uchun server ishga tushganda
+  fonda oldindan yuklaydi (lifespan `warmup`), nomlar keshi MCP jarayonida 8 soat; keyin biznes_holati ~2,5 s.

@@ -44,5 +44,5 @@ claude mcp add buxgalter-1c --env BUXGALTER_MCP_FIRMS=2 -- /ABSOLUT/YO'L/buxgalt
 - `BUXGALTER_MCP_FIRMS` — vergul bilan firma ID lari; bo'sh bo'lsa barcha faol firmalar ochiladi.
 - Server Mac'da Claude ishga tushirganda ishlaydi; 1C ga internet orqali ulanish kerak. Qoldiq/foyda 60 s keshlanadi
   (`yangilash: true` — keshsiz), kontragent/tovar nomlari 30 daqiqa.
-- Birinchi so'rov ~1 daqiqa olishi mumkin (nomlar yuklanadi), keyingilari tez.
+- Server ishga tushganda ma'lumotlarni fonda oldindan yuklaydi (~1,5 daqiqa); shundan keyin javoblar bir necha soniyada.
 - Hech qanday yozish vositasi yo'q; qo'shilmasin (AGENTS.md qoidalari).
