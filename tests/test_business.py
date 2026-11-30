@@ -395,7 +395,7 @@ def test_fifo_ages_counterparty_debt_without_document_dimension(live):
     data=asyncio.run(b.build(core.Session('synthetic',1)))
     cp3=next(r for r in data['balances']['debts'] if r['id']=='cp3')
     assert cp3['oldest_days']==45 and cp3['old_amount']==50_000_000 and len(cp3['reasons'])==2
-    live.t.moves=[]
+    live.t.moves=[];b.REFS.clear()  # FIFO provodkalari keshda
     data=asyncio.run(b.build(core.Session('synthetic',1),refresh=True))
     cp3=next(r for r in data['balances']['debts'] if r['id']=='cp3')
     assert cp3['age_beyond'] and cp3['oldest_days']==b.AGE_WINDOW and cp3['old_amount']==150_000_000
@@ -416,3 +416,10 @@ def test_app_assets_are_revalidated_but_vendor_is_not_forced():
     c=TestClient(main.app,base_url='http://127.0.0.1:8000')
     assert c.get('/static/business.css').headers['cache-control']=='no-cache'
     assert 'cache-control' not in c.get('/static/vendor/alpine.min.js').headers
+
+
+def test_fifo_moves_are_cached_between_refreshes(live):
+    asyncio.run(b.build(core.Session('synthetic',1)))
+    n=sum('RecordsWithExtDimensions' in str(c[1]) for c in live.t.calls)
+    asyncio.run(b.build(core.Session('synthetic',1),refresh=True))
+    assert n and sum('RecordsWithExtDimensions' in str(c[1]) for c in live.t.calls)==n

@@ -14,6 +14,13 @@ def run(coro):
     return asyncio.run(coro)
 
 
+@pytest.fixture(autouse=True)
+def clean_mcp():
+    m.LAST.clear(); m.STATE.update(running=False, wake=None, ready={})
+    yield
+    m.LAST.clear(); m.STATE.update(running=False, wake=None, ready={})
+
+
 def test_tools_are_registered_read_only():
     tools = run(m.mcp.list_tools())
     names = {t.name for t in tools}
@@ -61,3 +68,40 @@ def test_warmup_preloads_allowed_firm(live, monkeypatch):
                 await asyncio.sleep(0.01)
     run(go())
     assert b.CACHE and all(c[0] == 'GET' for c in live.t.calls)
+
+
+def test_background_snapshot_is_served_without_1c_calls(live):
+    run(m.refresh_firm(1))
+    live.t.calls.clear()
+    m.STATE['running'] = True
+    assert run(m.ombor(1))['jami_qiymat'] == 500 and not live.t.calls
+    d = run(m.biznes_holati(1))
+    assert d['bank'] == 1000 and d['malumot_vaqti'] and not live.t.calls
+
+
+def test_other_period_reads_only_turnovers(live):
+    run(m.refresh_firm(1))
+    live.t.calls.clear()
+    first = (b.TZ and __import__('datetime').datetime.now(b.TZ).date().replace(day=1))
+    prev_end = (first - __import__('datetime').timedelta(days=1))
+    d = run(m.biznes_holati(1, prev_end.replace(day=1).isoformat(), prev_end.isoformat()))
+    assert d['foyda_davri']['to'] == prev_end.isoformat() and d['bank'] == 1000
+    assert any('DrCrTurnovers' in str(c[1]) for c in live.t.calls)
+    assert not any('Balance' in str(c[1]) or 'RecordsWithExtDimensions' in str(c[1]) for c in live.t.calls)
+
+
+def test_waits_politely_while_first_load_runs(live):
+    m.STATE['running'] = True
+    async def go():
+        m.STATE['ready'][1] = asyncio.Event()
+        orig = asyncio.wait_for
+        async def fast(aw, t): return await orig(aw, 0.01)
+        m.asyncio.wait_for, saved = fast, m.asyncio.wait_for
+        try: await m.ombor(1)
+        finally: m.asyncio.wait_for = saved
+    with pytest.raises(ValueError, match='yuklanmoqda'):
+        run(go())
+
+
+def test_search_ignores_cyrillic_latin_x_and_spaces():
+    assert m.matches(m.norm('АПвПу 1x150'), 'АПвПу 1х150мк/25') and not m.matches(m.norm('1x240'), 'АПвПу 1х150')

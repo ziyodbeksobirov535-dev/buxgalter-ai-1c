@@ -168,3 +168,8 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
 - Haqiqiy MCP mijozi bilan stdio orqali vositalar ro'yxati va firmalar tekshirildi; jonli 1C javobi tekshirilmadi —
   keyin jonli 1C'da stdio orqali 5 vosita sinaldi. Birinchi to'liq yuklash ~90 s bo'lgani uchun server ishga tushganda
   fonda oldindan yuklaydi (lifespan `warmup`), nomlar keshi MCP jarayonida 8 soat; keyin biznes_holati ~2,5 s.
+- 2026-11-30: to'liq o'qish 1C da 76–160 s (qoldiq ~15 s, FIFO ~60 s) — Claude ~60 s kutib so'rovni uzardi. Endi MCP fonda
+  har 5 daqiqada `refresh_firm` qiladi, vositalar `LAST` dan darhol javob beradi (`malumot_vaqti`); birinchi yuklash
+  tugamagan bo'lsa 40 s kutib aniq xabar qaytaradi. Boshqa davr foydasi `business.income_only` (faqat DrCrTurnovers).
+  FIFO provodkalari `shared_refs` da keshlanadi (`FIFO_TTL`, web 15 daq, MCP 1 soat). MCP TTL sozlamalari faqat
+  `__main__` da, testlarga ta'sir qilmaydi. Qidiruv `norm()` — kirill/lotin «х/x», bo'shliq, registr.

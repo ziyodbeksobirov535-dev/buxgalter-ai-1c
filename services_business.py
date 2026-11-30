@@ -23,6 +23,9 @@ CACHE = {}
 SUCCESS = {}
 REFS = {}
 REF_TTL = 1800
+CACHE_TTL = 60
+# FIFO uchun 180 kunlik provodkalar o'qishi ~1 daqiqa: o'tgan provodkalar kam o'zgaradi.
+FIFO_TTL = 900
 # Kam o'zgaradigan kataloglar: har 5 daqiqalik yangilanishda yuzlab GET qayta yuborilmasin.
 STATIC = {E_ACCOUNTS, E_COUNTERPARTY, E_NOMENCLATURE, 'Catalog_КлассификаторЕдиницИзмерения'}
 PAGE = 500
@@ -272,7 +275,13 @@ async def fifo_age(reader, debt, accounts, end, limits):
     for side, column in (('receivable', 'Dr'), ('payable', 'Cr')):
         if not any(e['side'] == side for e in todo): continue
         for key in sorted(k for k in accounts.get(side, ()) if k):
-            for cp, d, value in await reader.increases(key, column, start, datetime.combine(end, time(23, 59, 59))):
+            cache_key = ('fifo', key, column, start.date(), end)
+            hit = reader.shared.get(cache_key)
+            if hit and clock.monotonic() - hit[0] < FIFO_TTL: rows = hit[1]
+            else:
+                rows = await reader.increases(key, column, start, datetime.combine(end, time(23, 59, 59)))
+                reader.shared[cache_key] = (clock.monotonic(), rows)
+            for cp, d, value in rows:
                 moves.setdefault((side, cp), []).append((d, value))
     for e in todo:
         old, days, beyond = fifo_split(e['unknown_amount'], moves.get((e['side'], e['counterparty_id']), []), end,
@@ -362,7 +371,7 @@ async def build(session, start='', end='', refresh=False):
            settings['debt_age_days'],settings['debt_large_amount'])
     async with LOCKS.setdefault(session.firm_id, asyncio.Lock()):
         hit = CACHE.get(key)
-        if not refresh and hit and clock.monotonic()-hit[0] < 60: return deepcopy(hit[1])
+        if not refresh and hit and clock.monotonic()-hit[0] < CACHE_TTL: return deepcopy(hit[1])
         onec = onec_for(session.firm_id)
         reader = Reader(onec, settings['inn'], shared_refs(session.firm_id))
         out = {'firm': {'id':session.firm_id,'name':settings['name'],'inn':settings['inn']},
@@ -393,6 +402,15 @@ async def build(session, start='', end='', refresh=False):
         if len(CACHE) > 100: CACHE.clear()
         CACHE[key] = clock.monotonic(),deepcopy(out)
         return out
+
+
+async def income_only(session, start='', end=''):
+    # Faqat davr foyda-zarari (aylanma, ~1 s): qoldiq va qarzlarni qayta o'qimasdan.
+    a,b = period(start,end)
+    async with LOCKS.setdefault(session.firm_id, asyncio.Lock()):
+        reader = Reader(onec_for(session.firm_id), db.firm_settings(session.firm_id)['inn'], shared_refs(session.firm_id))
+        await reader.ready()
+        return {'period': {'from': a.isoformat(), 'to': b.isoformat()}, 'income': income(await reader.ledger(a,b))}
 
 
 async def documents(session, kind, start='', end='', page=1, search=''):

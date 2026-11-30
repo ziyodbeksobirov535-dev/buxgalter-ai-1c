@@ -28,20 +28,37 @@ SIDES = {'receivable': 'Bizga to‘lanadigan (debitorlik)', 'payable': 'Biz to�
          'advance_paid': 'Berilgan avans', 'advance_received': 'Olingan avans',
          'unclassified_debit': 'Tasniflanmagan debet', 'unclassified_credit': 'Tasniflanmagan kredit'}
 
-# Kontragent/tovar nomlari kam o'zgaradi; yangi kalitlar baribir 1C dan o'qiladi. MCP jarayoni uzoq yashaydi.
-business.REF_TTL = 8 * 3600
+REFRESH_EVERY = 300
+# To'liq o'qish 1C da 15–80 s davom etadi, Claude esa ~60 s kutadi: vositalar fonda yangilangan oxirgi natijani beradi.
+LAST: dict[int, dict] = {}
+STATE = {'running': False, 'wake': None, 'ready': {}}
+
+
+async def refresh_firm(firm_id):
+    data = await business.build(core.Session(f'mcp_f{firm_id}', firm_id), refresh=True)
+    if data['balances'] is not None:
+        LAST[firm_id] = data
+    STATE['ready'].setdefault(firm_id, asyncio.Event()).set()
 
 
 @asynccontextmanager
 async def warmup(_app):
-    # Claude birinchi savol berguncha nomlar keshga olinadi: birinchi chaqiruv ~1,5 daqiqa, Claude esa kutmasligi mumkin.
+    # Server ishga tushishi bilan va keyin har 5 daqiqada firmalar fonda o'qiladi (faqat GET, ketma-ket).
+    STATE['wake'] = asyncio.Event()
     async def run():
-        for f in allowed_firms():
-            try: await business.build(core.Session(f'mcp_f{f["id"]}', f['id']))
-            except Exception as e: logging.getLogger('buxgalter.mcp').warning('Oldindan yuklash: %s', type(e).__name__)
+        while True:
+            for f in allowed_firms():
+                try: await refresh_firm(f['id'])
+                except Exception as e: logging.getLogger('buxgalter.mcp').warning('Fonda yangilash: %s', type(e).__name__)
+            try: await asyncio.wait_for(STATE['wake'].wait(), REFRESH_EVERY)
+            except asyncio.TimeoutError: pass
+            STATE['wake'].clear()
+    STATE['running'] = True
     task = asyncio.create_task(run())
     try: yield {}
-    finally: task.cancel()
+    finally:
+        STATE['running'] = False
+        task.cancel()
 
 
 mcp = FastMCP('buxgalter-1c', lifespan=warmup, instructions=(
@@ -63,11 +80,27 @@ def session_for(firm_id: int) -> core.Session:
     return core.Session(f'mcp_f{firm_id}', firm_id)
 
 
-async def snapshot(firm_id, date_from='', date_to='', refresh=False):
-    data = await business.build(session_for(firm_id), date_from, date_to, refresh)
-    if data['balances'] is None and data['income'] is None:
+async def snapshot(firm_id):
+    session = session_for(firm_id)
+    if firm_id in LAST: return LAST[firm_id]
+    if STATE['running']:
+        try: await asyncio.wait_for(STATE['ready'].setdefault(firm_id, asyncio.Event()).wait(), 40)
+        except asyncio.TimeoutError: pass
+        if firm_id in LAST: return LAST[firm_id]
+        raise ValueError('1C dan ma’lumot hali yuklanmoqda (birinchi o‘qish ~1,5 daqiqa). Bir daqiqadan keyin qayta so‘rang.')
+    data = await business.build(session)
+    if data['balances'] is None:
         raise ValueError('; '.join(data['warnings']) or '1C ma’lumoti olinmadi')
     return data
+
+
+def norm(text):
+    # Kirill/lotin «х/x», bo'shliq va registr farqi qidiruvga xalaqit bermasin.
+    return str(text or '').casefold().replace('х', 'x').replace(' ', '')
+
+
+def matches(q, *values):
+    return not q or any(q in norm(v) for v in values)
 
 
 def debt_row(r):
@@ -85,17 +118,23 @@ async def firmalar_royxati() -> list[dict]:
 
 @mcp.tool(annotations=READ_ONLY)
 async def biznes_holati(firma_id: int, date_from: str = '', date_to: str = '', yangilash: bool = False) -> dict:
-    """Firma umumiy holati: bank/kassa, debitorlik/kreditorlik/avanslar jami, ombor qiymati va davrdagi
-    foyda-zarar (savdo daromadi, tannarx, xarajat). Qoldiqlar davr oxiriga. yangilash=true — keshsiz qayta o'qish."""
-    d = await snapshot(firma_id, date_from, date_to, yangilash)
-    b, debts = d['balances'] or {}, (d['balances'] or {}).get('debts', [])
+    """Firma umumiy holati: bank/kassa, debitorlik/kreditorlik/avanslar jami, ombor qiymati (bugungi qoldiq) va
+    tanlangan davrdagi foyda-zarar (savdo daromadi, tannarx, xarajat). Ma'lumot fonda har 5 daqiqada yangilanadi,
+    'malumot_vaqti' ga qarang. yangilash=true — fonda darhol qayta o'qishni boshlaydi."""
+    d = await snapshot(firma_id)
+    if yangilash and STATE['wake']: STATE['wake'].set()
+    a, b = business.period(date_from, date_to)
+    income = d['income']
+    if [a.isoformat(), b.isoformat()] != [d['period']['from'], d['period']['to']]:
+        income = (await business.income_only(session_for(firma_id), a.isoformat(), b.isoformat()))['income']
+    bal, debts = d['balances'] or {}, (d['balances'] or {}).get('debts', [])
     totals = {SIDES[s]: round(sum(r['amount'] for r in debts if r['side'] == s), 2) for s in SIDES}
-    return {'firma': d['firm']['name'], 'davr': d['period'], 'qoldiqlar_sanasi': d['as_of'],
-            'bank': b.get('bank'), 'kassa': b.get('cash'), 'ombor_qiymati': b.get('stock_total'),
-            'qarzlar_jami': totals, 'foyda_zarar': d['income'],
+    return {'firma': d['firm']['name'], 'foyda_davri': {'from': a.isoformat(), 'to': b.isoformat()},
+            'qoldiqlar_sanasi': d['as_of'], 'bank': bal.get('bank'), 'kassa': bal.get('cash'),
+            'ombor_qiymati': bal.get('stock_total'), 'qarzlar_jami': totals, 'foyda_zarar': income,
             'ogohlantirilgan_qarzlar_soni': sum(1 for r in debts if r['reasons']),
             'qarz_mezoni': d['limits'], 'toliq_emas': d['partial'], 'ogohlantirishlar': d['warnings'],
-            'yangilangan': d['updated_at']}
+            'malumot_vaqti': d['attempted_at'], 'yangilash_boshlandi': bool(yangilash and STATE['running'])}
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -106,28 +145,27 @@ async def qarzlar(firma_id: int, tomoni: str = '', qidiruv: str = '', faqat_ogoh
     qidiruv: kontragent nomi yoki STIR."""
     if tomoni and tomoni not in SIDES: raise ValueError('tomoni: ' + ', '.join(SIDES))
     d = await snapshot(firma_id)
-    q = qidiruv.casefold().strip()
+    q = norm(qidiruv)
     rows = [r for r in (d['balances'] or {}).get('debts', [])
             if (not tomoni or r['side'] == tomoni) and (not faqat_ogohlantirish or r['reasons'])
-            and (not q or q in r['name'].casefold() or q in str(r['inn']))]
+            and matches(q, r['name'], r['inn'])]
     limit = max(1, min(int(limit), 500))
     return {'jami_soni': len(rows), 'jami_summa': round(sum(r['amount'] for r in rows), 2),
             'qatorlar': [debt_row(r) for r in rows[:limit]], 'qisqartirildi': len(rows) > limit,
-            'ogohlantirishlar': d['warnings']}
+            'ogohlantirishlar': d['warnings'], 'malumot_vaqti': d['attempted_at']}
 
 
 @mcp.tool(annotations=READ_ONLY)
 async def ombor(firma_id: int, qidiruv: str = '', limit: int = 50) -> dict:
     """Ombordagi tovar va materiallar qoldig'i (bugungi holat): nomi, MXIK, miqdor, birlik, hisobdagi qiymat."""
     d = await snapshot(firma_id)
-    q = qidiruv.casefold().strip()
-    rows = [r for r in (d['balances'] or {}).get('stock', [])
-            if not q or q in r['name'].casefold() or q in str(r.get('ikpu') or '')]
+    q = norm(qidiruv)
+    rows = [r for r in (d['balances'] or {}).get('stock', []) if matches(q, r['name'], r.get('ikpu'))]
     limit = max(1, min(int(limit), 500))
     return {'jami_soni': len(rows), 'jami_qiymat': round(sum(r['amount'] for r in rows), 2),
             'qatorlar': [{'tovar': r['name'], 'mxik': r.get('ikpu'), 'miqdor': r['qty'], 'birlik': r.get('unit'),
                           'qiymat': r['amount'], 'schyot': r['code']} for r in rows[:limit]],
-            'qisqartirildi': len(rows) > limit}
+            'qisqartirildi': len(rows) > limit, 'malumot_vaqti': d['attempted_at']}
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -146,5 +184,8 @@ async def hujjat(firma_id: int, turi: str, hujjat_id: str) -> dict:
 
 
 if __name__ == '__main__':
+    # Kontragent/tovar nomlari kam o'zgaradi; yangi kalitlar baribir 1C dan o'qiladi. MCP jarayoni uzoq yashaydi.
+    business.REF_TTL = 8 * 3600
+    business.FIFO_TTL = 3600
     db.init()
     mcp.run()
