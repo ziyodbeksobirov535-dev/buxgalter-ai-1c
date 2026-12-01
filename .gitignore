@@ -6,3 +6,5 @@ data/
 .DS_Store
 .claude/
 .pytest_cache/
+# Google service account kaliti — faqat data/ ichida bo'lsin, hech qachon git/Docker obraziga emas
+*service-account*.json

@@ -24,6 +24,7 @@ import services_ai
 import services_dashboard
 import services_files1c
 import services_notion
+import services_gsheets
 import services_rules
 from auth import COOKIE, FirmCtx, client_ip, current_user, firm_ctx, is_local, require_owner, require_firm_manager, firm_public, set_session_cookie
 from demo_data import build_sample_xlsx
@@ -443,7 +444,7 @@ async def balances(account: str = "40.10", ctx: FirmCtx = Depends(firm_ctx)):
 @app.get("/api/stock")
 async def stock(source: str = "1c", ctx: FirmCtx = Depends(firm_ctx)):
     """📦 Ombor qoldiqlari, faqat o'qish. source: 1c — 1C provodkalaridan (29.10, 10.xx, 28.10);
-    notion — firmaning Notion sklad bazasidan; compare — ikkalasini tovar nomi bo'yicha solishtirish."""
+    notion — firmaning sklad bazasidan (Google Sheets yoki Notion); compare — ikkalasini tovar nomi bo'yicha solishtirish."""
     if source not in ("1c", "notion", "compare"):
         raise HTTPException(400, "source: 1c, notion yoki compare")
     notion = None
@@ -454,10 +455,19 @@ async def stock(source: str = "1c", ctx: FirmCtx = Depends(firm_ctx)):
             return {**notion, "source": "notion"}
     onec = await services_dashboard.stock(await core.readable_onec(ctx.session))
     if source == "1c":
-        return {**onec, "source": "1c"}
+        sheet = (core.firm_settings(ctx.firm_id) or {}).get("gsheet_stock")
+        return {**onec, "source": "1c", "provider": "gsheets" if sheet else "notion"}
     cmp = services_notion.compare(onec, notion) if notion.get("_items") is not None else {"rows": [], "counts": {}}
-    return {"source": "compare", **cmp, "onec_mode": onec.get("onec_mode"),
-            "notion": {k: notion.get(k) for k in ("configured", "live", "fetched_at", "warning", "error", "count", "token")}}
+    return {"source": "compare", **cmp, "onec_mode": onec.get("onec_mode"), "provider": notion.get("provider"),
+            "notion": {k: notion.get(k) for k in ("configured", "live", "fetched_at", "warning", "error", "count", "token",
+                                                  "provider", "share_email")}}
+
+
+@app.get("/api/gsheets/info")
+async def gsheets_info(ctx: FirmCtx = Depends(firm_ctx)):
+    """Google Sheets ulash uchun: service account kaliti bormi va jadvalni qaysi email'ga ulashish kerak."""
+    email = services_gsheets.service_email()
+    return {"key": bool(email), "email": email}
 
 
 @app.get("/api/1c/metadata")

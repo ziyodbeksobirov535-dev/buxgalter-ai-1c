@@ -1,4 +1,4 @@
-"""📦 Notion'dagi sklad bazasi: o'qish, 1C qoldiqlari bilan solishtirish.
+"""📦 Notion (yoki Google Sheets) dagi sklad bazasi: o'qish, 1C qoldiqlari bilan solishtirish.
 
 Ikki manba:
   • jonli — firmaning Notion integratsiya tokeni va baza ID si bo'lsa, Notion API dan o'qiladi (faqat o'qish);
@@ -21,6 +21,7 @@ from pathlib import Path
 import httpx
 
 import config
+import services_gsheets
 
 log = logging.getLogger("buxgalter.notion")
 
@@ -215,25 +216,36 @@ async def fetch_rows(token: str, database_id: str, client: httpx.AsyncClient | N
 
 
 async def stock(firm: dict, client: httpx.AsyncClient | None = None) -> dict:
-    """Notion skladi: jonli (token bo'lsa) yoki oxirgi nusxa. Hech biri bo'lmasa — configured=False."""
+    """Sklad bazasi: jonli (Google Sheets havolasi yoki Notion tokeni bo'lsa) yoki oxirgi nusxa.
+    Google Sheets havolasi bo'lsa — u ustun (Notion o'rniga). Hech biri bo'lmasa — configured=False."""
+    sheet = (firm.get("gsheet_stock") or "").strip()
     token, db_id = (firm.get("notion_token") or "").strip(), (firm.get("notion_stock_db") or "").strip()
+    provider = "gsheets" if sheet else "notion"
+    ready = bool(sheet) or bool(token and db_id)
     warning, snap = None, None
-    if token and db_id:
+    if ready:
         try:
-            snap = save_snapshot(firm["id"], await fetch_rows(token, db_id, client), "api")
+            if sheet:
+                rows = await services_gsheets.fetch_rows(sheet, client)
+            else:
+                rows = await fetch_rows(token, db_id, client)
+            snap = save_snapshot(firm["id"], rows, provider if sheet else "api")
             snap["live"] = True
-        except NotionError as e:
+        except (NotionError, services_gsheets.GSheetsError) as e:
             warning = str(e)
-            log.warning("Notion sklad: %s", e)
+            log.warning("Sklad (%s): %s", provider, e)
     if snap is None:
         snap = load_snapshot(firm["id"])
         if snap:
             snap["live"] = False
+    extra = {"provider": provider, "token": ready,
+             **({"share_email": services_gsheets.service_email()} if sheet else {})}
     if snap is None:
-        return {"configured": bool(token and db_id), "error": warning or "Notion sklad bazasi ulanmagan", "groups": [],
-                "total": 0, "count": 0, "token": bool(token and db_id)}
+        name = "Google Sheets sklad jadvali" if sheet else "Notion sklad bazasi"
+        return {"configured": ready, "error": warning or f"{name} ulanmagan", "groups": [],
+                "total": 0, "count": 0, **extra}
     return {**build(snap["rows"]), "configured": True, "live": snap["live"], "fetched_at": snap["fetched_at"],
-            "snapshot_source": snap.get("source", ""), "warning": warning, "token": bool(token and db_id)}
+            "snapshot_source": snap.get("source", ""), "warning": warning, **extra}
 
 
 def build(rows: list[dict]) -> dict:

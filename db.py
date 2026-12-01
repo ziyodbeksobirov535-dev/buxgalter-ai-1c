@@ -24,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 from cryptography.fernet import Fernet, InvalidToken
 
 import config
+import services_gsheets
 
 DB_FILE = config.DATA_DIR / "app.db"
 KEY_FILE = config.DATA_DIR / "secret.key"
@@ -41,7 +42,7 @@ MIN_PASSWORD = 8
 
 FIRM_FIELDS = ("name", "inn", "onec_demo_mode", "onec_base_url", "onec_user", "onec_password", "didox_demo_mode",
                "didox_base_url", "didox_user_key", "didox_partner_token", "bank_accounts",
-               "notion_token", "notion_stock_db", "edocs_enabled", "edocs_login", "edocs_password",
+               "notion_token", "notion_stock_db", "gsheet_stock", "edocs_enabled", "edocs_login", "edocs_password",
                "didox_password", "didox_drafts_enabled", "debt_age_days", "debt_large_amount")
 FIRM_SECRETS = ("onec_password", "didox_user_key", "didox_partner_token", "notion_token", "edocs_password",
                 "didox_password")
@@ -58,7 +59,8 @@ WRITE_ACCESS_COLUMNS = {"onec_write_enabled": "INTEGER NOT NULL DEFAULT 0",   # 
                         "onec_create_contracts": "INTEGER NOT NULL DEFAULT 0"}  # yangi shartnoma yaratish
 WRITE_LIMIT_MAX = 50
 # 📦 Notion'dagi sklad bazasi (ixtiyoriy): integratsiya tokeni (shifrlangan) va baza ID si
-NOTION_COLUMNS = {"notion_token": "TEXT NOT NULL DEFAULT ''", "notion_stock_db": "TEXT NOT NULL DEFAULT ''"}
+NOTION_COLUMNS = {"notion_token": "TEXT NOT NULL DEFAULT ''", "notion_stock_db": "TEXT NOT NULL DEFAULT ''",
+                  "gsheet_stock": "TEXT NOT NULL DEFAULT ''"}  # Google Sheets sklad jadvali (Notion o'rniga)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -604,6 +606,11 @@ def _clean_firm_value(key: str, value):
             raise DBError("Notion baza havolasini yoki ID sini kiriting (32 belgili kod)")
         h = hexes[0]
         value = f"{h[:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:]}"
+    if key == "gsheet_stock" and value:
+        try:
+            value = services_gsheets.normalize_ref(value)
+        except services_gsheets.GSheetsError as e:
+            raise DBError(str(e)) from None
     if key == "onec_base_url" and value:
         if "#" in value or "/a/adm/" in value or "e1cib" in value:
             raise DBError("Bu 1C ning brauzerdagi sahifa manzili, OData emas. Bazaning manzilini kiriting, masalan: "
@@ -672,6 +679,7 @@ def _firm_public(row: sqlite3.Row) -> dict:
     f["edocs_login"] = row["edocs_login"]
     f["bank_accounts"] = row["bank_accounts"]
     f["notion_stock_db"] = row["notion_stock_db"] if "notion_stock_db" in row.keys() else ""
+    f["gsheet_stock"] = row["gsheet_stock"] if "gsheet_stock" in row.keys() else ""
     f["active"] = bool(row["active"])
     f.update(_write_access(row))
     f.update({k: row[k] for k in DEBT_LIMITS})

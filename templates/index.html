@@ -431,7 +431,7 @@
       <!-- manba: 1C / Notion / solishtirish -->
       <div class="flex flex-wrap items-center gap-2">
         <div class="inline-flex rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-1 text-sm">
-          <template x-for="o in [['1c','🗄️ 1C'],['notion','📓 Notion'],['compare','⚖️ Solishtirish']]" :key="o[0]">
+          <template x-for="o in [['1c','🗄️ 1C'],['notion',skLabel()],['compare','⚖️ Solishtirish']]" :key="o[0]">
             <button @click="setStockSrc(o[0])" class="rounded-lg px-3 py-1.5 font-medium"
                     :class="stockSrc===o[0] ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'" x-text="o[1]"></button>
           </template>
@@ -439,15 +439,16 @@
         <span class="text-xs text-slate-500" x-text="stockMetaLabel()"></span>
         <button x-show="stockSrc!=='1c'" @click="loadStock(true)" :disabled="stockLoading"
                 class="ml-auto rounded-lg bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white text-sm font-medium px-3 py-1.5 shadow-sm"
-                x-text="stockLoading ? '⏳ Yangilanmoqda…' : '🔄 Notion\'dan yangilash'"></button>
+                x-text="stockLoading ? '⏳ Yangilanmoqda…' : '🔄 ' + sk() + '\'dan yangilash'"></button>
       </div>
       <!-- token yo'q: dastur Notion'ni o'zi o'qiy olmaydi -->
       <div x-show="notionHelp && !notionLive()" x-cloak class="rounded-2xl border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/30 p-4 text-sm space-y-2">
         <div class="flex items-start gap-2">
-          <div class="font-semibold">📓 Notion'dan avtomatik yangilash hali ulanmagan</div>
+          <div class="font-semibold">📓 Sklad bazasidan avtomatik yangilash hali ulanmagan</div>
           <button @click="notionHelp=false" class="ml-auto text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">✕</button>
         </div>
         <p class="text-slate-700 dark:text-slate-300" x-text="'Hozir oxirgi yuklangan nusxa ko\'rsatilmoqda (' + (stockMetaLabel() || '—') + '). Tugma Notion\'dagi eng yangi holatni olishi uchun dasturga bir marta Notion kaliti (token) beriladi — 2 daqiqalik ish:'"></p>
+        <p class="text-slate-700 dark:text-slate-300">📗 Sklad <b>Google Sheets</b>'da bo'lsa: Sozlamalar → Ulanishlar → <b>📗 Google Sheets sklad</b> ga jadval havolasini qo'ying. Notion uchun:</p>
         <ol class="list-decimal pl-5 space-y-1 text-slate-700 dark:text-slate-300">
           <li><a href="https://www.notion.so/my-integrations" target="_blank" rel="noopener" class="text-sky-700 dark:text-sky-400 underline">notion.so/my-integrations</a> → <b>New integration</b> → nomi: "Buxgalter AI", turi Internal, ruxsat: faqat <b>Read content</b> → Save → <b>Internal Integration Secret</b> ni nusxalang.</li>
           <li>Notion'da <b>"Sklad"</b> bazasini oching → o'ng yuqorida <b>•••</b> → <b>Connections</b> → "Buxgalter AI" ni qo'shing.</li>
@@ -455,8 +456,8 @@
         </ol>
         <button @click="openNotionSettings()" class="rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-medium px-3 py-1.5">⚙️ Sozlamalarga o'tish</button>
       </div>
-      <div x-show="stock && stock.warning" class="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-sm px-3 py-2" x-text="'⚠️ Notion jonli o\'qilmadi: ' + (stock?.warning || '') + '. Oxirgi nusxa ko\'rsatilmoqda.'"></div>
-      <div x-show="stockSrc==='compare' && stock?.notion?.warning" class="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-sm px-3 py-2" x-text="'⚠️ Notion jonli o\'qilmadi: ' + (stock?.notion?.warning || '') + '. Oxirgi nusxa bilan solishtirildi.'"></div>
+      <div x-show="stock && stock.warning" class="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-sm px-3 py-2" x-text="'⚠️ ' + sk() + ' jonli o\'qilmadi: ' + (stock?.warning || '') + '. Oxirgi nusxa ko\'rsatilmoqda.'"></div>
+      <div x-show="stockSrc==='compare' && stock?.notion?.warning" class="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-sm px-3 py-2" x-text="'⚠️ ' + sk() + ' jonli o\'qilmadi: ' + (stock?.notion?.warning || '') + '. Oxirgi nusxa bilan solishtirildi.'"></div>
       <div x-show="stockSrc!=='compare'" class="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <div class="col-span-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
           <div class="text-xs text-slate-500 dark:text-slate-400">📦 Ombordagi qoldiq qiymati (UZS)</div>
@@ -474,7 +475,7 @@
       </div>
       <div x-show="stockLoading && !stock" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500">
         <div class="inline-block h-6 w-6 rounded-full border-2 border-brand-500 border-t-transparent animate-spin"></div>
-        <div class="mt-2" x-text="stockSrc==='notion' ? 'Notion sklad bazasi o\'qilmoqda…' : stockSrc==='compare' ? '1C va Notion qoldiqlari solishtirilmoqda…' : '1C provodkalaridan ombor qoldig\'i o\'qilmoqda…'"></div>
+        <div class="mt-2" x-text="stockSrc==='notion' ? sk() + ' sklad bazasi o\'qilmoqda…' : stockSrc==='compare' ? '1C va ' + sk() + ' qoldiqlari solishtirilmoqda…' : '1C provodkalaridan ombor qoldig\'i o\'qilmoqda…'"></div>
       </div>
       <div x-show="stock && stockSrc!=='compare' && !stock.count" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 text-sm text-slate-600 dark:text-slate-300" x-text="stockEmptyText()"></div>
       <template x-for="g in (stockSrc==='1c' ? stockGroups() : [])" :key="g.account">
@@ -547,7 +548,7 @@
       <!-- ⚖️ 1C ↔ Notion solishtirish -->
       <div x-show="stockSrc==='compare' && stock && stock.rows" class="space-y-3">
         <div class="flex flex-wrap items-center gap-2 text-sm">
-          <template x-for="o in [['all','Hammasi'],['diff','⚠️ Farq'],['only_1c','🗄️ Faqat 1C da'],['only_notion','📓 Faqat Notion\'da'],['ok','✅ Mos']]" :key="o[0]">
+          <template x-for="o in [['all','Hammasi'],['diff','⚠️ Farq'],['only_1c','🗄️ Faqat 1C da'],['only_notion','📓 Faqat ' + sk() + '\'da'],['ok','✅ Mos']]" :key="o[0]">
             <button @click="cmpFilter=o[0]" class="rounded-full border px-3 py-1"
                     :class="cmpFilter===o[0] ? 'border-brand-600 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'"
                     x-text="o[1] + ' (' + (o[0]==='all' ? (stock?.rows?.length || 0) : (stock?.counts?.[o[0]] || 0)) + ')'"></button>
@@ -558,19 +559,19 @@
           <table class="w-full text-sm">
             <thead class="bg-slate-50 dark:bg-slate-800/60 text-xs text-slate-500 dark:text-slate-400 text-left">
               <tr><th class="px-3 py-2">Nomi</th><th class="px-3 py-2">Birlik</th><th class="px-3 py-2 text-right">1C</th>
-                <th class="px-3 py-2 text-right">Notion</th><th class="px-3 py-2 text-right">Farq</th><th class="px-3 py-2">Holat</th></tr>
+                <th class="px-3 py-2 text-right" x-text="sk()">Notion</th><th class="px-3 py-2 text-right">Farq</th><th class="px-3 py-2">Holat</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
               <template x-for="(r, i) in cmpRows()" :key="i">
                 <tr :class="r.state==='ok' ? '' : r.state==='diff' ? 'bg-amber-50/60 dark:bg-amber-900/10' : 'bg-rose-50/50 dark:bg-rose-900/10'">
                   <td class="px-3 py-2 min-w-[200px]">
                     <span x-text="r.name"></span>
-                    <div x-show="r.notion_name && r.notion_name !== r.name" class="text-xs text-slate-500" x-text="'Notion: ' + r.notion_name"></div>
+                    <div x-show="r.notion_name && r.notion_name !== r.name" class="text-xs text-slate-500" x-text="sk() + ': ' + r.notion_name"></div>
                     <div x-show="r.note" class="text-xs text-slate-500 truncate max-w-[360px]" :title="r.note" x-text="r.note"></div>
                     <a x-show="r.similar" :href="r.similar?.url" target="_blank" rel="noopener" class="block text-xs text-sky-700 dark:text-sky-400 hover:underline"
-                       x-text="r.similar ? '≈ Notion\'da o\'xshash nom: ' + r.similar.name + ' — ' + fmtQty(r.similar.qty) + (r.similar.same_qty ? ' ✅ miqdori mos' : '') : ''"></a>
+                       x-text="r.similar ? '≈ ' + sk() + '\'da o\'xshash nom: ' + r.similar.name + ' — ' + fmtQty(r.similar.qty) + (r.similar.same_qty ? ' ✅ miqdori mos' : '') : ''"></a>
                   </td>
-                  <td class="px-3 py-2 text-xs" x-text="(r.unit || '—') + (r.unit_mismatch ? ' ⚠️' : '')" :title="r.unit_mismatch ? 'Birliklar 1C va Notion da har xil' : ''"></td>
+                  <td class="px-3 py-2 text-xs" x-text="(r.unit || '—') + (r.unit_mismatch ? ' ⚠️' : '')" :title="r.unit_mismatch ? 'Birliklar 1C va ' + sk() + ' da har xil' : ''"></td>
                   <td class="px-3 py-2 text-right num whitespace-nowrap" x-text="r.qty_1c === null ? '—' : fmtQty(r.qty_1c)"></td>
                   <td class="px-3 py-2 text-right num whitespace-nowrap">
                     <a x-show="r.url" :href="r.url" target="_blank" rel="noopener" class="hover:underline" x-text="r.qty_notion === null ? '—' : fmtQty(r.qty_notion)"></a>
@@ -578,15 +579,15 @@
                   </td>
                   <td class="px-3 py-2 text-right num whitespace-nowrap font-semibold" :class="r.diff > 0 ? 'text-emerald-700 dark:text-emerald-400' : r.diff < 0 ? 'text-rose-700 dark:text-rose-400' : 'text-slate-400'"
                       x-text="r.diff ? (r.diff > 0 ? '+' : '') + fmtQty(r.diff) : '0'"></td>
-                  <td class="px-3 py-2 text-xs whitespace-nowrap" x-text="r.paired ? '✅ Mos (nomi boshqa)' : {ok:'✅ Mos', diff:'⚠️ Farq', only_1c:'🗄️ Faqat 1C', only_notion:'📓 Faqat Notion'}[r.state]"
-                      :title="r.paired ? 'Miqdori aynan teng va nomi o\'xshash — bitta tovar deb olindi. Notion izohiga \'1C nomi: …\' yozsangiz, aniq bog\'lanadi.' : ''"></td>
+                  <td class="px-3 py-2 text-xs whitespace-nowrap" x-text="r.paired ? '✅ Mos (nomi boshqa)' : {ok:'✅ Mos', diff:'⚠️ Farq', only_1c:'🗄️ Faqat 1C', only_notion:'📓 Faqat ' + sk()}[r.state]"
+                      :title="r.paired ? 'Miqdori aynan teng va nomi o\'xshash — bitta tovar deb olindi. Izoh ustuniga \'1C nomi: …\' yozsangiz, aniq bog\'lanadi.' : ''"></td>
                 </tr>
               </template>
             </tbody>
           </table>
           <div x-show="!cmpRows().length" class="p-6 text-center text-sm text-slate-500">Bu filtr bo'yicha qator yo'q</div>
         </div>
-        <p class="text-xs text-slate-500">Farq = Notion − 1C. Tovarlar nomi bo'yicha moslanadi: katta-kichik harf, lotin/kirill o'xshash harflar, bo'shliqlar, qavs ichidagi izoh ("(OSIYO)", "(… partiya)"), "кабель" so'zi va "-0,66 кВ" hisobga olinmaydi; "нг(А)" va kesim raqamlari hisobga olinadi. Nomi boshqacha yozilgan tovar "faqat 1C" va "faqat Notion" bo'lib chiqadi — raqamlari bir xil bo'lsa "≈ o'xshash nom" ko'rsatiladi.</p>
+        <p class="text-xs text-slate-500">Farq = sklad bazasi − 1C. Tovarlar nomi bo'yicha moslanadi: katta-kichik harf, lotin/kirill o'xshash harflar, bo'shliqlar, qavs ichidagi izoh ("(OSIYO)", "(… partiya)"), "кабель" so'zi va "-0,66 кВ" hisobga olinmaydi; "нг(А)" va kesim raqamlari hisobga olinadi. Nomi boshqacha yozilgan tovar "faqat 1C" va "faqat Notion" bo'lib chiqadi — raqamlari bir xil bo'lsa "≈ o'xshash nom" ko'rsatiladi.</p>
       </div>
     </div>
   <!-- ===================== SOZLAMALAR SAHIFASI ===================== -->
@@ -825,6 +826,13 @@
               <input type="password" x-model="firmForm.didox_password" placeholder="Didox paroli (firma STIRi bilan kiriladi)" autocomplete="new-password" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2">
               <p class="text-xs text-slate-500">Faqat qoralama: dastur imzolamaydi, yubormaydi, o'chirmaydi — Didox'da o'zingiz tekshirib imzolaysiz. Noto'g'ri parol bo'lsa qayta urinilmaydi. 1C ga yozish qulfi bunga bog'liq emas va yopiq qoladi.</p>
             </div>
+          </div>
+          <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
+            <div class="font-semibold" id="gsheet-settings">📗 Google Sheets sklad (ixtiyoriy)</div>
+            <input x-model="firmForm.gsheet_stock" placeholder="Jadval havolasi (https://docs.google.com/spreadsheets/d/…)" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2">
+            <p class="text-xs text-slate-500">Havola kiritilsa, sklad Notion o'rniga shu jadvaldan o'qiladi — faqat o'qish, dastur jadvalga hech narsa yozmaydi. Kerakli varaqni ochib, brauzerdagi havolani to'liq nusxalang. Birinchi qator — sarlavha: Tovar, Miqdor, Birlik, Kirim narxi NDSsiz, Sotuv narxi NDS bilan, Turi, Izoh…</p>
+            <p x-show="gsInfo?.key" class="text-xs text-emerald-700 dark:text-emerald-400">✅ Google kaliti o'rnatilgan. Jadvalni <b class="select-all" x-text="gsInfo?.email"></b> ga <b>«Viewer»</b> (faqat ko'rish) qilib ulashing: jadvalda Share → shu email → Viewer.</p>
+            <p x-show="gsInfo && !gsInfo.key" class="text-xs text-amber-700 dark:text-amber-400">⚠️ Google service account kaliti hali qo'yilmagan (data/google-service-account.json). Yo'riqnoma: docs/google-sheets.md</p>
           </div>
           <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
             <div class="font-semibold" id="notion-settings">📓 Notion sklad (ixtiyoriy)</div>
@@ -1781,7 +1789,7 @@ function app() {
   return {
     ehfFrom: '', ehfTo: '',
     mode: 'vipiska', page: 'home', dark: false, drag: false, chatOpen: false,
-    dash: null, dashLoading: false, hov: {}, topSide: 'debitor', stock: null, stockLoading: false, stockSearch: '', stockCache: {}, cmpFilter: 'all', notionHelp: false,
+    dash: null, dashLoading: false, hov: {}, topSide: 'debitor', stock: null, stockLoading: false, stockSearch: '', stockCache: {}, cmpFilter: 'all', notionHelp: false, skladProvider: 'notion', gsInfo: null,
     stockSrc: (() => { try { return localStorage.getItem('stockSrc') || '1c'; } catch (e) { return '1c'; } })(),
     balAccount: '40.10', bal: null, balLoading: false, balSearch: '',
     drafts: [], draftsOpen: false, cpBox: null, cpSaving: false, writeForm: { confirm: '', limit: 1, create_contracts: false }, filters: {},
@@ -2202,15 +2210,18 @@ function app() {
         const s = await this.api('/api/stock?source=' + src);
         if (s) {
           this.stockCache[src] = s; if (this.stockSrc === src) this.stock = s;
+          if (s.provider) this.skladProvider = s.provider;
           const n = src === 'compare' ? s.notion : s;
           if (force && src !== '1c' && n) {
-            if (n.live) { this.notionHelp = false; this.toast("✅ Notion'dan yangilandi: " + (n.count ?? '') + " ta tovar", 'ok'); }
+            if (n.live) { this.notionHelp = false; this.toast("✅ " + this.sk() + "'dan yangilandi: " + (n.count ?? '') + " ta tovar", 'ok'); }
             else if (!n.token) this.notionHelp = true;
-            else this.toast("⚠️ Notion'dan o'qib bo'lmadi — oxirgi nusxa ko'rsatildi", 'error');
+            else this.toast("⚠️ " + this.sk() + "'dan o'qib bo'lmadi: " + (n.warning || '') + " — oxirgi nusxa ko'rsatildi", 'error');
           }
         }
       } finally { this.stockLoading = false; }
     },
+    sk() { return this.skladProvider === 'gsheets' ? 'Google Sheets' : 'Notion'; },
+    skLabel() { return this.skladProvider === 'gsheets' ? '📗 Google Sheets' : '📓 Notion'; },
     notionLive() {
       const s = this.stock;
       return !!(s && (this.stockSrc === 'compare' ? s.notion?.live : s.live));
@@ -2243,16 +2254,16 @@ function app() {
       if (this.stockSrc === '1c') return this.stockSourceLabel();
       if (!n || !n.fetched_at) return n?.error ? '⚠️ ' + n.error : '';
       const when = new Date(n.fetched_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-      return 'Notion: ' + (n.live ? '🟢 jonli, ' : '📄 nusxa, ') + when;
+      return this.sk() + ': ' + (n.live ? '🟢 jonli, ' : '📄 nusxa, ') + when;
     },
     stockSourceLabel() {
       if (!this.stock) return '';
-      if (this.stockSrc === 'notion') return "Notion sklad bazasi bo'yicha (kirim narxi NDSsiz × miqdor)" + (this.stock.sold_out ? " · tugagan " + this.stock.sold_out + " ta ko'rsatilmadi" : '');
+      if (this.stockSrc === 'notion') return this.sk() + " sklad bazasi bo'yicha (kirim narxi NDSsiz × miqdor)" + (this.stock.sold_out ? " · tugagan " + this.stock.sold_out + " ta ko'rsatilmadi" : '');
       return { live: "1C provodkalari (29.10, 10.xx, 28.10) bo'yicha", demo: "Demo baza", file: "1C eksport fayllari", offline: "1C ga ulanmagan" }[this.stock.onec_mode] || '';
     },
     stockEmptyText() {
       if (this.stockSrc === 'notion')
-        return this.stock?.error ? "📓 " + this.stock.error + ". Sozlamalar → firma → \"📓 Notion sklad\" bo'limida integratsiya tokeni va baza havolasini kiriting." : "Notion skladida qoldig'i bor tovar yo'q.";
+        return this.stock?.error ? "📓 " + this.stock.error + ". Sozlamalar → Ulanishlar → \"📗 Google Sheets sklad\" (jadval havolasi) yoki \"📓 Notion sklad\" (token va baza havolasi)." : this.sk() + " skladida qoldig'i bor tovar yo'q.";
       if (this.stock?.onec_mode === 'offline' || this.stock?.onec_mode === 'file')
         return "Ombor qoldig'i uchun 1C ga OData orqali ulanish kerak (provodkalar registri — Регистр бухгалтерии Хозрасчетный yoqilgan bo'lsin).";
       return "29.10 / 10.xx / 28.10 schyotlarida qoldiq topilmadi.";
@@ -2782,6 +2793,7 @@ function app() {
       this.settingsTab = tab;
       if (this.page === 'settings') history.replaceState(null, '', '#/settings/' + tab);
       if (tab === 'overview') await this.loadStatus();
+      if (tab === 'connections') this.api('/api/gsheets/info').then(r => { if (r) this.gsInfo = r; });
       if (tab === 'firm' || tab === 'connections') {
         if (this.firmForm.id !== this.firmId) {
           const f = (await this.api('/api/firms') || []).find(x => x.id === this.firmId);

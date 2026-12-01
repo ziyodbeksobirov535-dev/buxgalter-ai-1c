@@ -90,8 +90,9 @@ TOOL_DECLARATIONS = [
          "search": {"type": "STRING", "description": "Kontragent nomi yoki STIR bo'yicha qidiruv (ixtiyoriy)"}},
          "required": ["account"]}},
     {"name": "stock_overview",
-     "description": "Ombor (sklad) qoldiqlari: 1c — 1C provodkalari (29.10, 10.xx, 28.10); notion — Notion sklad "
-                    "bazasi (band/zaxira, izohlar bilan); compare — 1C va Notion farqlari.",
+     "description": "Ombor (sklad) qoldiqlari: 1c — 1C provodkalari (29.10, 10.xx, 28.10); notion — sklad bazasi (firma "
+                    "sozlamasiga ko'ra Google Sheets jadvali yoki Notion; band/zaxira, izohlar bilan); compare — 1C va "
+                    "sklad bazasi farqlari.",
      "parameters": {"type": "OBJECT", "properties": {
          "source": {"type": "STRING", "enum": ["1c", "notion", "compare"]},
          "search": {"type": "STRING", "description": "Tovar nomi bo'yicha qidiruv (ixtiyoriy)"}}}},

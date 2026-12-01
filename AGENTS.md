@@ -177,3 +177,13 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
   bo'lsa variantlar qaytadi. Harakat `RecordsWithExtDimensions` + `ExtDimension{Dr|Cr}{1..3} eq cast(guid, Catalog_Номенклатура)`,
   oxirgi qoldiq `Balance` shu filtr bilan (har biri ~0,2 s); faqat 10/28/29 schyotlari. Bir hujjat qatorlari birlashtiriladi;
   narx hujjatning `Товары` qatoridan. MCP vositalari 1C qulfi band bo'lsa 45 s dan keyin aniq xabar beradi (`wait_free`).
+
+## Claude: Google Sheets sklad (2026-12-01)
+- Egasi Notion bazasini Google Drive'ga ko'chirmoqda. `services_gsheets.py`: service account (`data/google-service-account.json`
+  yoki `GOOGLE_SERVICE_ACCOUNT_FILE`), scope faqat `spreadsheets.readonly`; JWT o'zimiz `cryptography` bilan imzolaymiz
+  (yangi paket yo'q). Bitta token POST, keyin faqat GET. Token faqat xotirada. Jadvalga yozish vositasi qo'shmang.
+- Firma sozlamasi `gsheet_stock` (`ID` yoki `ID#gid=N`); havola bo'lsa `services_notion.stock` Notion o'rniga Sheets'dan
+  o'qiydi, qatorlar Notion ko'rinishiga keltiriladi — solishtirish, nusxa va AI `stock_overview` o'zgarmagan.
+  Javobda `provider` (`gsheets`/`notion`) va `share_email`; UI nomlari shunga qarab. `/api/gsheets/info` — ulashish email'i.
+- Yo'riqnoma `docs/google-sheets.md`, testlar `tests/test_gsheets.py` (sun'iy RSA kalit, imzo tekshiriladi). Testlar haqiqiy
+  kalitni o'qimaydi (conftest). Jonli Google bilan sinalmagan — foydalanuvchi service account yaratgach tekshiriladi.

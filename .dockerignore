@@ -14,3 +14,4 @@ data/
 .env
 .env.*
 .claude/
+*service-account*.json
