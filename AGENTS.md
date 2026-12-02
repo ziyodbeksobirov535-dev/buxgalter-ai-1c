@@ -186,4 +186,5 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
   o'qiydi, qatorlar Notion ko'rinishiga keltiriladi — solishtirish, nusxa va AI `stock_overview` o'zgarmagan.
   Javobda `provider` (`gsheets`/`notion`) va `share_email`; UI nomlari shunga qarab. `/api/gsheets/info` — ulashish email'i.
 - Yo'riqnoma `docs/google-sheets.md`, testlar `tests/test_gsheets.py` (sun'iy RSA kalit, imzo tekshiriladi). Testlar haqiqiy
-  kalitni o'qimaydi (conftest). Jonli Google bilan sinalmagan — foydalanuvchi service account yaratgach tekshiriladi.
+  kalitni o'qimaydi (conftest). 2026-12-02: jonli sinaldi — Google Cloud loyihasi/service account yaratildi, kalit
+  `data/` da (600), real firma sklad varag'i Viewer qilib ulashildi va `gsheet_stock` ga yozildi; jonli o'qish ishladi.
