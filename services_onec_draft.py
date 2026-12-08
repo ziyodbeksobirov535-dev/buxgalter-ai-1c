@@ -11,11 +11,12 @@ from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
 import hashlib
 import math
+import re
 
 from services_1c import (Cond, DT, Guid, E_CONTRACT, E_COUNTERPARTY, E_NOMENCLATURE, E_PURCHASE, E_SALES, FIELDS,
                          ODataError, OneCService, _is_empty_key, draft_scope)
 import services_ehf
-from services_notion import name_key
+from services_notion import LOOKALIKE, name_key
 
 ENTITY = {'in': E_PURCHASE, 'out': E_SALES}
 CONTRACT_KIND = {'in': 'СПоставщиком', 'out': 'СПокупателем'}
@@ -139,35 +140,70 @@ async def _duplicates(onec: OneCService, row: dict, entity: str, org_key: str, c
     return matches
 
 
-async def _nomenclature(onec: OneCService, item: dict, history: dict[str, list[str]]) -> tuple[dict | None, list[dict], str]:
-    """Faktura qatori → 1C nomenklaturasi. Natija: (tanlangan, variantlar, izoh). Yaratilmaydi."""
+def _digits(text) -> list[str]:
+    """Kesim/o'lcham raqamlari: «3х2,5» → ['3', '2.5'] (kuchlanish va izohlar name_key da olib tashlangan)."""
+    return [d.replace(',', '.') for d in re.findall(r'\d+(?:[.,]\d+)?', name_key(text))]
+
+
+def _plain(text) -> str:
+    return re.sub(r'\s+', ' ', str(text or '').lower().translate(LOOKALIKE)).strip()
+
+
+def _rank(name, rec: dict) -> tuple:
+    """Variantlar tartibi: raqamlari to'liq mos kelgani birinchi, keyin matn o'xshashligi (rang ham hisobga olinadi)."""
+    texts = [rec.get(f) for f in NAME_FIELDS if rec.get(f)] or ['']
+    letters = lambda t: re.sub(r'[^a-zа-я]', '', _plain(re.sub(r'\d+(?:[.,]\d+)?', ' ', str(t or ''))))
+    return (-max(_digits(t) == _digits(name) for t in texts),
+            -max(SequenceMatcher(None, letters(name), letters(t)).ratio() for t in texts),  # marka: ППГнг ≠ ВВГнг
+            -max(SequenceMatcher(None, _plain(name), _plain(t)).ratio() for t in texts))
+
+
+async def _by_code(onec: OneCService, ikpu: str, cache: dict) -> dict[str, dict]:
+    """MXIK bo'yicha nomenklaturalar (faqat kerakli maydonlar; bitta prepare ichida bir marta)."""
+    if ikpu in cache:
+        return cache[ikpu]
     props = await onec.entity_props(E_NOMENCLATURE)
     fields = [FIELDS['ikpu']] if props is None else [f for f in (FIELDS['ikpu'], FIELDS['ikpu_alt']) if f in props['header']]
-    ikpu = str(item.get('ikpu') or '').strip()
-    by_code: dict[str, dict] = {}
+    select = None if props is None else [f for f in ('Ref_Key', 'IsFolder', 'Услуга', 'ЕдиницаИзмерения_Key', *NAME_FIELDS, *fields)
+                                         if f == 'Ref_Key' or f in props['header']]
+    out: dict[str, dict] = {}
     for field in fields if ikpu else []:
-        for r in await onec.t.query(E_NOMENCLATURE, [Cond(field, 'eq', ikpu), Cond('DeletionMark', 'eq', False)], top=300):
+        for r in await onec.t.query(E_NOMENCLATURE, [Cond(field, 'eq', ikpu), Cond('DeletionMark', 'eq', False)],
+                                    top=300, select=select):
             if not r.get('IsFolder'):
-                by_code[r['Ref_Key']] = r
+                out[r['Ref_Key']] = r
+    cache[ikpu] = out
+    return out
+
+
+async def _nomenclature(onec: OneCService, item: dict, history: dict[str, list[str]],
+                        cache: dict | None = None) -> tuple[dict | None, list[dict], str]:
+    """Faktura qatori → 1C nomenklaturasi. Natija: (tanlangan, variantlar, izoh). Yaratilmaydi."""
+    ikpu = str(item.get('ikpu') or '').strip()
+    by_code = await _by_code(onec, ikpu, {} if cache is None else cache)
     want = name_key(item.get('name'))
+    by_descr = [r for r in by_code.values() if want and name_key(r.get('Description')) == want]
     named = [r for r in by_code.values() if want and want in {name_key(r.get(f)) for f in NAME_FIELDS if r.get(f)}]
-    if len(named) == 1:
-        return named[0], [], 'MXIK va nomi bo‘yicha'
-    if not named and item.get('name'):
+    for group in (by_descr, named):
+        if len(group) == 1:
+            return group[0], [], 'MXIK va nomi bo‘yicha'
+    if item.get('name'):
         exact = await onec.t.query(E_NOMENCLATURE, [Cond('Description', 'eq', str(item['name'])),
                                                     Cond('DeletionMark', 'eq', False)], top=5)
         exact = [r for r in exact if not r.get('IsFolder')]
         if len(exact) == 1:
             return exact[0], [], 'nomi bo‘yicha'
-    used = [k for k in history.get(ikpu, []) if k in by_code]
-    if len(set(used)) == 1:
-        return by_code[used[0]], [], 'shu kontragentning oldingi hujjatidan (MXIK)'
-    options = sorted(named or by_code.values(), key=lambda r: -max(
-        SequenceMatcher(None, want, name_key(r.get(f))).ratio() for f in NAME_FIELDS if r.get(f) or f == 'Description'))
+    used = {k for k in history.get(ikpu, []) if k in by_code}
+    for group in (used, used & {r['Ref_Key'] for r in named}):
+        if len(group) == 1:
+            return by_code[next(iter(group))], [], 'shu kontragentning oldingi hujjatidan (MXIK)'
+    options = sorted(named or by_code.values(), key=lambda r: _rank(item.get('name'), r))
     if len(options) == 1:
         return options[0], [], 'MXIK bo‘yicha yagona — nomini tekshiring'
     return None, [{'key': r['Ref_Key'], 'name': r.get('Description') or ''} for r in options[:40]], \
-        ('MXIK bo‘yicha bir nechta — tanlang' if options else '1C da topilmadi (MXIK/nom) — dastur yaratmaydi')
+        (('MXIK bo‘yicha bir nechta — tanlang' if _rank(item.get('name'), options[0])[0] == -1 else
+          '⚠️ aynan shu o‘lcham 1C da topilmadi — tanlashdan oldin tekshiring')
+         if options else '1C da topilmadi (MXIK/nom) — dastur yaratmaydi')
 
 
 async def prepare(row: dict, settings: dict, onec: OneCService) -> dict:
@@ -213,10 +249,10 @@ async def prepare(row: dict, settings: dict, onec: OneCService) -> dict:
             if code:
                 history.setdefault(code, []).append(key)
         vat_codes = list(dict.fromkeys(str(ln.get('СтавкаНДС')) for ln in tpl_lines if ln.get('СтавкаНДС')))
-        lines, problems = [], []
+        lines, problems, code_cache = [], [], {}
         for i, item in enumerate(row['items']):
             qty, total, vat = _num(item.get('qty')), _num(item.get('total')), _num(item.get('vat_sum'))
-            nom, options, note = await _nomenclature(onec, item, history)
+            nom, options, note = await _nomenclature(onec, item, history, code_cache)
             if not qty or qty <= 0 or total is None:
                 problems.append(f'{i + 1}-qator: miqdor yoki summa noto‘g‘ri.')
             if not nom and not options:

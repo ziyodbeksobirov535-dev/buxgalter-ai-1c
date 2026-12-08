@@ -1674,7 +1674,7 @@
             </section>
           </template>
 
-          <template x-if="detail.row.reconcile==='missing' && ['signed','sended','received'].includes(detail.row.ehf_status) && canPost">
+          <template x-if="detail.row.reconcile==='missing' && ['signed','sended','received'].includes(detail.row.ehf_status) && me?.can_post">
             <section x-data="{od: null, odErr: '', odDone: null, odPick: {}}" aria-label="1C qoralama" class="rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/50 dark:bg-sky-950/20 p-3 space-y-2">
               <h4 class="font-semibold" x-text="'📝 1C da ' + (detail.row.flow==='in' ? 'kirim (Поступление)' : 'chiqim (Реализация)') + ' qoralamasi'"></h4>
               <p class="text-xs text-slate-500">Shu E-DOCS fakturasidan 1C da <b>o‘tkazilmagan qoralama</b> yaratiladi. Kontragent, shartnoma va tovar 1C da bo‘lishi kerak — dastur ularni yaratmaydi. Tekshirib o‘tkazishni 1C da o‘zingiz qilasiz.</p>
@@ -1696,7 +1696,7 @@
                     <tbody><template x-for="l in od.lines" :key="l.i"><tr class="border-t border-slate-200 dark:border-slate-700 align-top">
                       <td class="py-1"><div x-text="l.name"></div><div class="text-slate-400" x-text="l.ikpu || '—'"></div></td>
                       <td><template x-if="l.nom_key"><div><div x-text="l.nom_name"></div><div class="text-slate-400" x-text="l.note"></div></div></template>
-                        <template x-if="!l.nom_key && l.options.length"><select x-model="odPick[l.i]" class="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"><option value="">— tanlang —</option><template x-for="o in l.options" :key="o.key"><option :value="o.key" x-text="o.name"></option></template></select></template>
+                        <template x-if="!l.nom_key && l.options.length"><div><select x-model="odPick[l.i]" class="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"><option value="">— tanlang —</option><template x-for="o in l.options" :key="o.key"><option :value="o.key" x-text="o.name"></option></template></select><div class="text-amber-700 dark:text-amber-300" x-text="l.note"></div></div></template>
                         <template x-if="!l.nom_key && !l.options.length"><div class="text-rose-600" x-text="l.note"></div></template></td>
                       <td x-text="fmt(l.qty)"></td><td x-text="l.vat_code + ' · ' + fmt(l.vat_sum)"></td><td x-text="fmt(l.total)"></td></tr></template></tbody>
                   </table></div>
