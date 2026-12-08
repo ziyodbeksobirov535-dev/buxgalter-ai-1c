@@ -17,6 +17,10 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
    egasining qarori. GET dan boshqa har qanday so'rov (POST, PATCH, PUT, DELETE, MERGE, **OData `$batch` ham**)
    faqat `HttpOData._send` orqali yuboriladi va u yerda bloklanadi. `self.client.post(...)` kabi to'g'ridan-to'g'ri
    chaqiruv bilan qulfni chetlab o'tmang. Qulfni ochmang — buni faqat egasi alohida aytadi.
+   **Yagona istisno (egasi qarori, 2026-12-08):** E-DOCS fakturasidan 1C da kirim/chiqim QORALAMASI —
+   `services_1c.draft_scope()` ichida bitta POST, faqat `DRAFT_ALLOWLIST` (`ПоступлениеТоваровУслуг`,
+   `РеализацияТоваровУслуг`), tanasida `Posted=false`, `Ref_Key` yo'q. Post(), PATCH, DELETE, `$batch` yopiq.
+   Bu eshikni kengaytirmang, boshqa joydan chaqirmang (AI agent, MCP, Telegram — yo'q).
 2. Kelajakda yozish ochilsa ham faqat `WRITE_ALLOWLIST`: bank vipiskasi (`ПоступлениеНаРасчетныйСчет`,
    `СписаниеСРасчетногоСчета`) va kirim fakturalari (`ПоступлениеТоваровУслуг`). Kontragent, shartnoma va boshqa
    hujjatlar yaratilmaydi.
@@ -188,3 +192,19 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
 - Yo'riqnoma `docs/google-sheets.md`, testlar `tests/test_gsheets.py` (sun'iy RSA kalit, imzo tekshiriladi). Testlar haqiqiy
   kalitni o'qimaydi (conftest). 2026-12-02: jonli sinaldi — Google Cloud loyihasi/service account yaratildi, kalit
   `data/` da (600), real firma sklad varag'i Viewer qilib ulashildi va `gsheet_stock` ga yozildi; jonli o'qish ishladi.
+
+## Claude: E-DOCS → 1C qoralama (2026-12-08)
+- Egasi so'radi: E-DOCS'dagi kirim va chiqim fakturasini 1C ga qoralama qilib kiritish ("Kirim va chiqim"). Umumiy qulf
+  `WRITES_ENABLED=False` o'zgarmadi; tor eshik `draft_scope()`/`draft_allowed()` (`HttpOData._send`).
+- `services_onec_draft.py`: faqat EHF sverkasida `missing` (1C da topilmadi), imzolangan/yuborilgan faktura. Barcha
+  o'qish GET: tashkilot STIRi, kontragent STIR bo'yicha (yaratilmaydi), shartnoma (namunadan yoki yagona mos —
+  yaratilmaydi), namuna = shu turdagi oxirgi o'tkazilgan «Товары» hujjati (sarlavha va qator schyotlari undan),
+  nomenklatura MXIK+nom / nom / shu kontragent tarixi; noaniq bo'lsa buxgalter tanlaydi. Yaratishdan oldin ±45 kun
+  dublikat qayta tekshiriladi (`services_ehf.matching`). `create_draft` Posted=false.
+- `ehf_onec_drafts` jadvali (firma+source_id): POST dan oldin `pending`; aniq rad — o'chiriladi, noma'lum —
+  `unknown`, qayta yuborilmaydi. Audit: `onec_draft`/`onec_draft_failed`. Firma sozlamasi `onec_drafts_enabled`
+  (faqat administrator). Demo EHF dan yaratilmaydi. UI: EHF tekshirish oynasi → «1C qoralamasini tayyorlash».
+- API: `/api/onec/drafts`, `.../{row_id}/prepare`, `.../{row_id}/create` (revision + confirm + choices).
+- Tekshiruv: jonli 1C da faqat tayyorlash (GET) sinaldi — dublikatlar ushlandi, bir nechta kirim faktura to'liq
+  tayyor chiqdi. Jonli POST hali yuborilmagan: OData foydalanuvchisining yozish huquqi va uzcloud nginx noma'lum —
+  birinchi qoralama egasi aytgan faktura bilan; 403 bo'lsa hech narsa yaratilmaydi.

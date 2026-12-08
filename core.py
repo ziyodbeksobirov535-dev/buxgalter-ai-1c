@@ -38,6 +38,7 @@ class Session:
     ehf_ai_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # Didox qoralamasi: ko'rsatilgan (tasdiqlanadigan) tana faqat xotirada; yuborishda aynan shu ishlatiladi
     didox_prepared: dict = field(default_factory=dict)
+    onec_prepared: dict = field(default_factory=dict)  # E-DOCS → 1C qoralama ko'rinishi (faqat xotirada)
     chat: list[dict] = field(default_factory=list)
     # Telegram tugmalari uchun: token -> aniq qatorlar to'plami (tugma faqat o'zi ko'rsatgan qatorlarni yozadi)
     batches: dict = field(default_factory=dict)

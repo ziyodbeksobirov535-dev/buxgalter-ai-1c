@@ -826,6 +826,10 @@
               <input type="password" x-model="firmForm.didox_password" placeholder="Didox paroli (firma STIRi bilan kiriladi)" autocomplete="new-password" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2">
               <p class="text-xs text-slate-500">Faqat qoralama: dastur imzolamaydi, yubormaydi, o'chirmaydi — Didox'da o'zingiz tekshirib imzolaysiz. Noto'g'ri parol bo'lsa qayta urinilmaydi. 1C ga yozish qulfi bunga bog'liq emas va yopiq qoladi.</p>
             </div>
+            <div class="rounded-lg border border-sky-200 dark:border-sky-800 p-3 space-y-2">
+              <label class="flex items-center gap-2"><input type="checkbox" x-model="firmForm.onec_drafts_enabled" :disabled="!me?.is_owner" class="rounded"> E-DOCS fakturasidan 1C da kirim/chiqim <b>qoralamasini</b> yaratishga ruxsat</label>
+              <p class="text-xs text-slate-500">Faqat o‘tkazilmagan qoralama (ПоступлениеТоваровУслуг / РеализацияТоваровУслуг), har biri buxgalter tasdig‘i bilan. Kontragent, shartnoma, tovar yaratilmaydi; o‘tkazish, o‘zgartirish va o‘chirish yo‘q. 1C OData foydalanuvchisida yozish huquqi bo‘lmasa 1C rad etadi (403).</p>
+            </div>
           </div>
           <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
             <div class="font-semibold" id="gsheet-settings">📗 Google Sheets sklad (ixtiyoriy)</div>
@@ -1665,6 +1669,39 @@
                   </table></div>
                   <template x-for="p in dd.problems" :key="p"><div class="text-xs text-rose-600" x-text="'🔴 ' + p"></div></template>
                   <button x-show="dd.ready" @click="if (!confirm('Didox’da shu faktura QORALAMASI yaratilsinmi? Imzolanmaydi va yuborilmaydi.')) return; busy('Didox’ga qoralama yuborilmoqda…', async () => { const r = await api('/api/didox/drafts/' + detail.row.id + '/create', {json: {revision: dd.revision, confirm: true}}); dd = null; if (r) ddDone = r.draft; else ddErr = 'Qoralama yaratilmadi — xabarni o‘qing va qayta tayyorlang.'; })" class="rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium px-4 py-2">Didox’ga qoralama sifatida saqlash</button>
+                </div>
+              </template>
+            </section>
+          </template>
+
+          <template x-if="detail.row.reconcile==='missing' && ['signed','sended','received'].includes(detail.row.ehf_status) && canPost">
+            <section x-data="{od: null, odErr: '', odDone: null, odPick: {}}" aria-label="1C qoralama" class="rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/50 dark:bg-sky-950/20 p-3 space-y-2">
+              <h4 class="font-semibold" x-text="'📝 1C da ' + (detail.row.flow==='in' ? 'kirim (Поступление)' : 'chiqim (Реализация)') + ' qoralamasi'"></h4>
+              <p class="text-xs text-slate-500">Shu E-DOCS fakturasidan 1C da <b>o‘tkazilmagan qoralama</b> yaratiladi. Kontragent, shartnoma va tovar 1C da bo‘lishi kerak — dastur ularni yaratmaydi. Tekshirib o‘tkazishni 1C da o‘zingiz qilasiz.</p>
+              <button x-show="!od && !odDone" @click="odErr=''; busy('1C qoralamasi tayyorlanmoqda…', async () => { const r = await api('/api/onec/drafts/' + detail.row.id + '/prepare', {method:'POST'}); if (r) { if (r.existing) odDone = r.existing; else { od = r; odPick = {}; } } })" class="rounded-lg border border-sky-400 px-3 py-1.5 text-sm">1C qoralamasini tayyorlash</button>
+              <p x-show="odErr" role="alert" class="text-xs text-rose-600" x-text="odErr"></p>
+              <template x-if="odDone">
+                <p class="text-sm" x-text="odDone.status==='created' ? ('✅ 1C da qoralama yaratildi: № ' + (odDone.doc_number || '—') + '. 1C da tekshirib o‘tkazing.') : odDone.status==='pending' ? '⏳ Qoralama yuborilmoqda…' : '⚠️ Oldingi yuborish natijasi noma’lum — 1C da tekshiring. Dastur qayta yubormaydi.'"></p>
+              </template>
+              <template x-if="od">
+                <div class="space-y-2">
+                  <div class="text-xs grid grid-cols-2 gap-1 num">
+                    <div class="text-slate-500">Faktura №/sana</div><div x-text="od.preview.number + ' · ' + fmtDate(od.preview.date)"></div>
+                    <div class="text-slate-500">Kontragent</div><div x-text="od.preview.counterparty + ' · ' + od.preview.counterparty_inn"></div>
+                    <div class="text-slate-500">Shartnoma</div><div x-text="od.preview.contract || '—'"></div>
+                    <div class="text-slate-500">Namuna hujjat</div><div x-text="od.preview.template || '—'"></div>
+                  </div>
+                  <div class="overflow-x-auto"><table class="w-full text-xs num">
+                    <thead><tr class="text-left text-slate-500"><th class="py-1">Faktura tovari</th><th>1C nomenklaturasi</th><th>Miqdor</th><th>QQS</th><th>Jami</th></tr></thead>
+                    <tbody><template x-for="l in od.lines" :key="l.i"><tr class="border-t border-slate-200 dark:border-slate-700 align-top">
+                      <td class="py-1"><div x-text="l.name"></div><div class="text-slate-400" x-text="l.ikpu || '—'"></div></td>
+                      <td><template x-if="l.nom_key"><div><div x-text="l.nom_name"></div><div class="text-slate-400" x-text="l.note"></div></div></template>
+                        <template x-if="!l.nom_key && l.options.length"><select x-model="odPick[l.i]" class="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"><option value="">— tanlang —</option><template x-for="o in l.options" :key="o.key"><option :value="o.key" x-text="o.name"></option></template></select></template>
+                        <template x-if="!l.nom_key && !l.options.length"><div class="text-rose-600" x-text="l.note"></div></template></td>
+                      <td x-text="fmt(l.qty)"></td><td x-text="l.vat_code + ' · ' + fmt(l.vat_sum)"></td><td x-text="fmt(l.total)"></td></tr></template></tbody>
+                  </table></div>
+                  <template x-for="p in od.problems" :key="p"><div class="text-xs text-rose-600" x-text="'🔴 ' + p"></div></template>
+                  <button x-show="od.ready" :disabled="od.lines.some(l => !l.nom_key && !odPick[l.i])" @click="if (!confirm('1C da shu faktura bo‘yicha O‘TKAZILMAGAN qoralama yaratilsinmi? 1C da tekshirib o‘zingiz o‘tkazasiz.')) return; busy('1C ga qoralama yuborilmoqda…', async () => { const r = await api('/api/onec/drafts/' + detail.row.id + '/create', {json: {revision: od.revision, confirm: true, choices: odPick}}); od = null; if (r) odDone = r.draft; else odErr = 'Qoralama yaratilmadi — xabarni o‘qing. Natija noma’lum bo‘lsa 1C da tekshiring.'; })" class="rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-2">1C da qoralama yaratish</button>
                 </div>
               </template>
             </section>

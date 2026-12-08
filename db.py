@@ -43,11 +43,12 @@ MIN_PASSWORD = 8
 FIRM_FIELDS = ("name", "inn", "onec_demo_mode", "onec_base_url", "onec_user", "onec_password", "didox_demo_mode",
                "didox_base_url", "didox_user_key", "didox_partner_token", "bank_accounts",
                "notion_token", "notion_stock_db", "gsheet_stock", "edocs_enabled", "edocs_login", "edocs_password",
-               "didox_password", "didox_drafts_enabled", "debt_age_days", "debt_large_amount")
+               "didox_password", "didox_drafts_enabled", "onec_drafts_enabled", "debt_age_days", "debt_large_amount")
 FIRM_SECRETS = ("onec_password", "didox_user_key", "didox_partner_token", "notion_token", "edocs_password",
                 "didox_password")
 # didox_drafts_enabled — Didox'da faqat QORALAMA yaratishga ruxsat (imzo/yuborish hech qachon); 1C qulfiga aloqasi yo'q
-FIRM_BOOLS = ("onec_demo_mode", "didox_demo_mode", "edocs_enabled", "didox_drafts_enabled")
+# onec_drafts_enabled — E-DOCS fakturasidan 1C da faqat QORALAMA (o'tkazilmagan) yaratish; egasi yoqadi
+FIRM_BOOLS = ("onec_demo_mode", "didox_demo_mode", "edocs_enabled", "didox_drafts_enabled", "onec_drafts_enabled")
 # Maxfiy qiymat qaysi manzil/loginga tegishli: ular o'zgarsa va yangi qiymat berilmasa — eskisi o'chiriladi
 FIRM_SECRET_BOUND_TO = {"edocs_password": ("edocs_login",), "didox_password": ("inn",), "onec_password": ("onec_base_url", "onec_user"),
                         "didox_user_key": ("didox_base_url",), "didox_partner_token": ("didox_base_url",)}
@@ -168,6 +169,18 @@ CREATE TABLE IF NOT EXISTS didox_drafts (
     user_id INTEGER,
     created_at TEXT NOT NULL,
     PRIMARY KEY (firm_id, sale_ref)
+);
+CREATE TABLE IF NOT EXISTS ehf_onec_drafts (
+    firm_id INTEGER NOT NULL,
+    source_id TEXT NOT NULL,
+    flow TEXT NOT NULL,
+    status TEXT NOT NULL,
+    number TEXT NOT NULL DEFAULT '',
+    ref TEXT NOT NULL DEFAULT '',
+    doc_number TEXT NOT NULL DEFAULT '',
+    user_id INTEGER,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (firm_id, source_id)
 );
 CREATE TABLE IF NOT EXISTS sessions_store (
     sid TEXT PRIMARY KEY,
@@ -304,6 +317,7 @@ def init() -> None:
         for col, ddl in {**WRITE_ACCESS_COLUMNS, **NOTION_COLUMNS, "edocs_enabled": "INTEGER NOT NULL DEFAULT 0",
                          "edocs_login": "TEXT NOT NULL DEFAULT ''", "edocs_password": "TEXT NOT NULL DEFAULT ''",
                          "didox_password": "TEXT NOT NULL DEFAULT ''", "didox_drafts_enabled": "INTEGER NOT NULL DEFAULT 0",
+                         "onec_drafts_enabled": "INTEGER NOT NULL DEFAULT 0",
                          **{k: f'REAL NOT NULL DEFAULT {v}' for k, v in DEBT_LIMITS.items()}}.items():  # 1C yozish ruxsati, Notion
             if col not in firm_cols:
                 c.execute(f"ALTER TABLE firms ADD COLUMN {col} {ddl}")
@@ -824,6 +838,36 @@ def finish_didox_draft(firm_id: int, sale_ref: str, status: str, doc_id: str = "
         else:
             c.execute("UPDATE didox_drafts SET status = ?, doc_id = ? WHERE firm_id = ? AND sale_ref = ?",
                       (status, doc_id, firm_id, sale_ref))
+
+
+# 1C qoralamalari (E-DOCS fakturasidan): bitta fakturadan faqat bitta qoralama. POST dan OLDIN «pending»;
+# javob noma'lum bo'lsa «unknown» qoladi va qayta yuborilmaydi (1C da qo'lda tekshiriladi).
+def ehf_draft(firm_id: int, source_id: str) -> dict | None:
+    with tx() as c:
+        row = c.execute("SELECT * FROM ehf_onec_drafts WHERE firm_id = ? AND source_id = ?", (firm_id, source_id)).fetchone()
+    return dict(row) if row else None
+
+
+def ehf_drafts(firm_id: int) -> dict:
+    with tx() as c:
+        rows = c.execute("SELECT * FROM ehf_onec_drafts WHERE firm_id = ?", (firm_id,)).fetchall()
+    return {r["source_id"]: dict(r) for r in rows}
+
+
+def claim_ehf_draft(firm_id: int, source_id: str, flow: str, number: str, user_id: int | None) -> bool:
+    with tx() as c:
+        cur = c.execute("INSERT OR IGNORE INTO ehf_onec_drafts (firm_id, source_id, flow, status, number, user_id, created_at) "
+                        "VALUES (?,?,?,?,?,?,?)", (firm_id, source_id, flow, "pending", number, user_id, _iso(now())))
+        return cur.rowcount == 1
+
+
+def finish_ehf_draft(firm_id: int, source_id: str, status: str, ref: str = "", doc_number: str = "") -> None:
+    with tx() as c:
+        if status == "rejected":  # 1C aniq rad etdi (4xx) — hech narsa yaratilmagan, qayta urinish mumkin
+            c.execute("DELETE FROM ehf_onec_drafts WHERE firm_id = ? AND source_id = ?", (firm_id, source_id))
+        else:
+            c.execute("UPDATE ehf_onec_drafts SET status = ?, ref = ?, doc_number = ? WHERE firm_id = ? AND source_id = ?",
+                      (status, ref, doc_number, firm_id, source_id))
 
 
 def list_audit(limit: int = 100, firm_id: int | None = None) -> list[dict]:

@@ -262,6 +262,8 @@ async def firms_create(body: dict, user: dict = Depends(require_owner)):
 async def firms_update(firm_id: int, body: dict, user: dict = Depends(require_firm_manager)):
     if user['role'] != 'owner' and 'didox_drafts_enabled' in body and bool(db._clean_firm_value('didox_drafts_enabled',body['didox_drafts_enabled'])) != db.get_firm(firm_id)['didox_drafts_enabled']:
         raise HTTPException(403,'Didox qoralama yaratish ruxsatini administrator boshqaradi')
+    if user['role'] != 'owner' and 'onec_drafts_enabled' in body and bool(db._clean_firm_value('onec_drafts_enabled', body['onec_drafts_enabled'])) != db.get_firm(firm_id)['onec_drafts_enabled']:
+        raise HTTPException(403, "1C qoralama yaratish ruxsatini administrator boshqaradi")
     firm = db.update_firm(firm_id, body)
     db.audit(user["id"], firm_id, "firm_updated",
              fields=sorted(k for k in body if k in db.FIRM_FIELDS and body[k] != config.MASK))
@@ -899,6 +901,77 @@ async def didox_draft_create(row_id: str, body: DidoxDraftIn, ctx: FirmCtx = Dep
     db.audit(ctx.user["id"], ctx.firm_id, "didox_draft", sale_ref=ref, doc_id=doc_id)
     ctx.session.didox_prepared.pop(row_id, None)
     return {"doc_id": doc_id, "draft": db.didox_draft(ctx.firm_id, ref)}
+
+
+def _onec_draft_ctx(ctx: FirmCtx, row_id: str):
+    """1C qoralamasi: buxgalter/egasi, firma ruxsati yoqilgan, qator EHF sessiyasida bor (demo EHF emas)."""
+    ctx.require_post()
+    settings = db.firm_settings(ctx.firm_id)
+    if not settings.get("onec_drafts_enabled"):
+        raise HTTPException(403, "1C qoralama yaratish o'chiq. Administrator: Sozlamalar → Ulanishlar → 1C.")
+    if "demo" in (ctx.session.didox_source or "").lower():
+        raise HTTPException(400, "Demo EHF dan 1C qoralamasi yaratilmaydi")
+    row = next((r for r in ctx.session.didox if r.get("id") == row_id), None)
+    if not row:
+        raise HTTPException(404, "Qator topilmadi — EHF ni qayta yuklang")
+    return settings, row
+
+
+@app.get("/api/onec/drafts")
+async def onec_drafts_list(ctx: FirmCtx = Depends(firm_ctx)):
+    settings = db.firm_settings(ctx.firm_id)
+    return {"enabled": bool(settings.get("onec_drafts_enabled")) and ctx.can_post,
+            "drafts": db.ehf_drafts(ctx.firm_id)}
+
+
+@app.post("/api/onec/drafts/{row_id}/prepare")
+async def onec_draft_prepare(row_id: str, ctx: FirmCtx = Depends(firm_ctx)):
+    from services_onec_draft import DraftError, prepare
+    settings, row = _onec_draft_ctx(ctx, row_id)
+    existing = db.ehf_draft(ctx.firm_id, row["source_id"])
+    if existing:
+        return {"existing": existing}
+    try:
+        res = await prepare(row, settings, core.onec_for(ctx.session))
+    except DraftError as e:
+        raise HTTPException(e.status if 400 <= e.status < 500 else 502, str(e)) from None
+    ctx.session.onec_prepared[row_id] = res
+    return {k: res[k] for k in ("preview", "lines", "problems", "ready", "revision")}
+
+
+class OnecDraftIn(BaseModel):
+    revision: str = Field(..., pattern=r"^[a-f0-9]{16}$")
+    confirm: bool
+    choices: dict[str, str] = Field(default_factory=dict, max_length=300)
+
+
+@app.post("/api/onec/drafts/{row_id}/create")
+async def onec_draft_create(row_id: str, body: OnecDraftIn, ctx: FirmCtx = Depends(firm_ctx)):
+    from services_onec_draft import DraftError, build_body, create
+    settings, row = _onec_draft_ctx(ctx, row_id)
+    prepared = ctx.session.onec_prepared.get(row_id)
+    if not body.confirm or not prepared or prepared.get("revision") != body.revision \
+            or prepared.get("source_id") != row["source_id"]:
+        raise HTTPException(409, "Qoralama ko'rinishi eskirgan — qayta tayyorlang")
+    try:
+        build_body(prepared, body.choices)  # tanlovlar to'g'riligi — band qilishdan oldin
+    except DraftError as e:
+        raise HTTPException(400, str(e)) from None
+    sid = row["source_id"]
+    if not db.claim_ehf_draft(ctx.firm_id, sid, row["flow"], str(row.get("number") or ""), ctx.user["id"]):
+        raise HTTPException(409, "Bu faktura uchun 1C qoralamasi allaqachon yuborilgan — 1C da tekshiring")
+    try:
+        res = await create(prepared, row, settings, core.onec_for(ctx.session), body.choices)
+    except DraftError as e:
+        db.finish_ehf_draft(ctx.firm_id, sid, "rejected" if e.rejected else "unknown")
+        db.audit(ctx.user["id"], ctx.firm_id, "onec_draft_failed", source_id=sid, flow=row["flow"], rejected=e.rejected)
+        raise HTTPException(e.status if 400 <= e.status < 500 else 502, str(e) + ("" if e.rejected else
+                            " Natija noma'lum: 1C da tekshiring, dastur qayta yubormaydi.")) from None
+    db.finish_ehf_draft(ctx.firm_id, sid, "created", res.get("ref") or "", res.get("number") or "")
+    db.audit(ctx.user["id"], ctx.firm_id, "onec_draft", source_id=sid, flow=row["flow"], ref=res.get("ref"),
+             doc_number=res.get("number"))
+    ctx.session.onec_prepared.pop(row_id, None)
+    return {"ref": res.get("ref"), "number": res.get("number"), "draft": db.ehf_draft(ctx.firm_id, sid)}
 
 
 @app.post("/api/chat")

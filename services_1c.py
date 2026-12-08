@@ -15,6 +15,8 @@ va /api/1c/metadata orqali $metadata ni tekshiring.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import contextvars
 import copy
 import json
 import re
@@ -37,6 +39,7 @@ EMPTY_GUID = "00000000-0000-0000-0000-000000000000"
 E_BANK_IN = "Document_ПоступлениеНаРасчетныйСчет"
 E_BANK_OUT = "Document_СписаниеСРасчетногоСчета"
 E_PURCHASE = "Document_ПоступлениеТоваровУслуг"
+E_SALES = "Document_РеализацияТоваровУслуг"
 E_COUNTERPARTY = "Catalog_Контрагенты"
 E_CONTRACT = "Catalog_ДоговорыКонтрагентов"
 E_BANK_ACCOUNT = "Catalog_БанковскиеСчета"
@@ -66,6 +69,41 @@ def write_guard(entity: str) -> None:
     if entity not in WRITE_ALLOWLIST:
         raise ODataError(f"🔒 1C ga faqat bank vipiskasi va kirim fakturalari yoziladi — «{entity}» ga yozish "
                          "taqiqlangan. 1C da hech narsa o'zgarmadi.")
+
+
+# ---- Tor istisno: E-DOCS fakturasidan 1C QORALAMASI (egasi qarori, 2026-12-08: "Kirim va chiqim").
+# Umumiy qulf (WRITES_ENABLED) yopiqligicha qoladi. Faqat draft_scope() ichida, bitta POST, aynan hujjatlar
+# to'plamiga (yo'lda "(" yo'q — Post()/PATCH/DELETE/$batch emas), tanasida Posted=false va Ref_Key yo'q.
+DRAFT_ALLOWLIST = frozenset({E_PURCHASE, E_SALES})
+_DRAFT_SCOPE: contextvars.ContextVar[dict | None] = contextvars.ContextVar("onec_draft_scope", default=None)
+
+
+@contextlib.contextmanager
+def draft_scope(entity: str):
+    """Shu blok ichida `entity` ga bitta qoralama POST ruxsat etiladi (boshqa hech narsa)."""
+    if entity not in DRAFT_ALLOWLIST:
+        raise ODataError(f"🔒 1C qoralamasi faqat kirim va chiqim fakturasi uchun — «{entity}» taqiqlangan.")
+    token = _DRAFT_SCOPE.set({"entity": entity, "used": False})
+    try:
+        yield
+    finally:
+        _DRAFT_SCOPE.reset(token)
+
+
+def draft_allowed(method: str, url: str, kw: dict) -> bool:
+    scope = _DRAFT_SCOPE.get()
+    if not scope or scope["used"] or method.upper() != "POST":
+        return False
+    path = urllib.parse.unquote(urllib.parse.urlsplit(url).path)
+    if path.rsplit("/", 1)[-1] != scope["entity"] or "$" in path:
+        return False
+    body = kw.get("json")
+    if not isinstance(body, dict) or body.get("Posted") is not False or "Ref_Key" in body:
+        return False
+    if body.get("DeletionMark") not in (False, None) or set(kw) - {"json", "params"}:
+        return False
+    scope["used"] = True
+    return True
 E_TAXES = "Catalog_ВидыНалоговИПлатежейВБюджет"  # soliq turlari: soliq to'lovining schyoti shu turdan (СчетУчета)
 # Namuna hujjatdan qoralamaga ko'chiriladigan "holat" maydonlari (konfiguratsiyada bo'lmasa — tashlab yuboriladi)
 TEMPLATE_HEADER_FIELDS = ("СпособПогашенияЗадолженности", "СтатусВыписки", "ВидНалоговогоОбязательства")
@@ -351,7 +389,7 @@ class HttpOData:
         raise ODataError(f"1C OData xatosi {status}: {text[:500]}")
 
     async def _send(self, method: str, url: str, **kw) -> httpx.Response:
-        if method.upper() != "GET":
+        if method.upper() != "GET" and not draft_allowed(method, url, kw):
             write_guard(urllib.parse.unquote(urllib.parse.urlsplit(url).path).rsplit("/", 1)[-1].split("(")[0])
         if self.auth_error:
             raise ODataError(self.auth_error)
