@@ -208,3 +208,7 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
 - Tekshiruv: jonli 1C da faqat tayyorlash (GET) sinaldi — dublikatlar ushlandi, bir nechta kirim faktura to'liq
   tayyor chiqdi. Jonli POST hali yuborilmagan: OData foydalanuvchisining yozish huquqi va uzcloud nginx noma'lum —
   birinchi qoralama egasi aytgan faktura bilan; 403 bo'lsa hech narsa yaratilmaydi.
+- 2026-12-09 jonli sinov (egasi tanlagan chiqim faktura): POST uzcloud nginx'ida 403 bilan to'xtadi — so'rov 1C gacha
+  yetmagan, 1C da hech narsa yaratilmagan (o'qib tasdiqlandi), `ehf_onec_drafts` qaydi o'chdi. Yozish uchun uzcloud
+  OData'da POST ni ochishi kerak. Shu sinovda topilgan: sanasi boshqa kiritilgan 1C hujjati (0000-…592 ↔ 592) ham
+  dublikat deb to'xtatiladi. Kirim fakturalarni 1C ning o'z EDO moduli avtomatik yaratayotgani ko'rindi.
