@@ -237,7 +237,8 @@ def test_endpoint_flow_once_and_unknown_is_not_resent(monkeypatch):
     with TestClient(main.app, base_url='http://127.0.0.1:8000') as client:
         client.post('/api/auth/login', json={'username': 'synthetic-owner', 'password': 'synthetic-password'})
         s = next(v for v in core.SESSIONS.values() if v.firm_id == 1)
-        s.didox = [row(id='e-2', source_id='src-2', number='F-78', date='2026-12-05')]
+        s.didox = [row(id='e-2', source_id='src-2', number='F-78', date='2026-12-05', amount=600.0,
+                       items=[dict(i, qty=i['qty'] * 2, total=i['total'] * 2) for i in row()['items']])]
         rev = client.post('/api/onec/drafts/e-2/prepare').json()['revision']
         r = client.post('/api/onec/drafts/e-2/create', json={'revision': rev, 'confirm': True, 'choices': {'1': NOM_B}})
         assert r.status_code == 502 and db.ehf_draft(1, 'src-2')['status'] == 'unknown'
@@ -261,3 +262,17 @@ def test_only_administrator_toggles_onec_drafts():
         client.post('/api/auth/login', json={'username': 'synthetic-acc', 'password': 'synthetic-password'})
         assert client.put('/api/firms/1', json={'onec_drafts_enabled': True}).status_code == 403
     assert db.get_firm(1)['onec_drafts_enabled'] is False
+
+
+def test_same_sale_with_other_date_is_duplicate():
+    """1C da sotuv 30.11 da «0000-000000000592» bo'lib kiritilgan, EHF 02.12 «592» — qoralama yaratilmaydi."""
+    svc = onec()
+    svc.t.db[s1c.E_CONTRACT][0]['ВидДоговора'] = 'СПокупателем'
+    tpl = svc.t.db.pop(s1c.E_PURCHASE)[0]
+    svc.t.db[s1c.E_SALES] = [dict(tpl, Ref_Key='s-592', Number='0000-000000000592', Date='2026-11-28T14:00:00',
+                                  СуммаДокумента=999.0, НомерВходящегоДокумента=None, ДатаВходящегоДокумента=None)]
+    with pytest.raises(od.DraftError, match='o‘xshash'):
+        asyncio.run(od.prepare(row(flow='out', number='592'), SETTINGS, svc))
+    svc.t.db[s1c.E_SALES][0].update(Number='0000-000000000500', СуммаДокумента=300.0)  # summa mos
+    with pytest.raises(od.DraftError, match='o‘xshash'):
+        asyncio.run(od.prepare(row(flow='out', number='592'), SETTINGS, svc))

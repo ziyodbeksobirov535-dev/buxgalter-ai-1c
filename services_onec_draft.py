@@ -137,7 +137,18 @@ async def _duplicates(onec: OneCService, row: dict, entity: str, org_key: str, c
             names[key] = await onec.t.get(E_COUNTERPARTY, key) or {}
         cands.append(services_ehf.candidate(dict(rec, _entity=entity), names))
     matches, _ = services_ehf.matching(row, cands)
-    return matches
+    if matches:
+        return matches
+    # Yumshoq tekshiruv: 1C da sana boshqacha kiritilgan bo'lishi mumkin (masalan sotuv 30.11, EHF 02.12).
+    # Shu kontragentda raqam oxiri («0000-000000000592» ↔ «592») yoki summa mos kelsa — dublikat deb to'xtatiladi.
+    tail = _tail(row.get('number'))
+    return [c for c in cands if c['inn'] and c['inn'] == str(row.get('counterparty_inn') or '')
+            and ((tail and tail in {_tail(c.get('number')), _tail(c.get('in_number'))})
+                 or (c['amount'] is not None and abs(c['amount'] - float(row.get('amount') or 0)) <= .01))]
+
+
+def _tail(value) -> str:
+    return re.sub(r'\D', '', str(value or '')).lstrip('0')
 
 
 def _digits(text) -> list[str]:
