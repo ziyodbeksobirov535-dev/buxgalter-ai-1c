@@ -239,7 +239,8 @@ def todo(vipiska: list[dict], didox: list[dict], firm_id: int) -> dict:
         "bank_blocked": sum(1 for r in bank if r["status"] in ("new", "unchecked") and r.get("blockers")),
         "bank_duplicates": sum(1 for r in bank if r["status"] == "duplicate"),
         "bank_posted": sum(1 for r in bank if r.get("posted")),
-        "didox_pending": sum(1 for r in didox if r["status"] in ("new", "unchecked") and not r.get("posted")),
+        "didox_pending": sum(1 for r in didox if (r["reconcile"] == "missing" if r.get("reconcile")
+                                                 else r["status"] in ("new", "unchecked") and not r.get("posted"))),
         "didox_discrepancy": sum(1 for r in didox if r["status"] == "discrepancy"),
         "rules_conflicts": sum(1 for r in rules if r.get("conflict") and not r.get("locked")),
         "rules_total": len(rules),

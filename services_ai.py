@@ -318,7 +318,7 @@ def mock_reply(calls: list[tuple[str, dict]], results: list[dict], mode: str) ->
             continue
         if name == "check_didox_vs_1c" and res.get('sverka'):
             report = res['sverka']; counts = report.get('counts', {})
-            parts.append("**EHF ↔ 1C nazorati**\n" + "\n".join(f"- {label}: **{counts.get(code, 0)}**" for code, label in [('matched','Mos'),('missing','1C da topilmadi'),('differences','Farq bor'),('partial','Tovarlar to‘liq tekshirilmadi'),('deleted_in_1c','EHF o‘chirilgan, 1C da bor'),('onec_only','Faqat 1C ro‘yxatida'),('unchecked','Tekshirilmagan')]) + "\n" + "\n".join('⚠️ ' + w for w in report.get('warnings', [])))
+            parts.append("**EHF ↔ 1C nazorati**\n" + "\n".join(f"- {label}: **{counts.get(code, 0)}**" for code, label in [('matched','Mos'),('missing','1C da topilmadi'),('differences','Farq bor'),('partial','Tovarlar to‘liq tekshirilmadi'),('deleted_in_1c','EHF o‘chirilgan, 1C da bor'),('onec_only','Faqat 1C ro‘yxatida'),('correction','Tuzatuvchi faktura'),('unchecked','Tekshirilmagan')]) + "\n" + "\n".join('⚠️ ' + w for w in report.get('warnings', [])))
         elif name in ("analyze_and_deduplicate_vipiska", "check_didox_vs_1c"):
             k = res["kpi"]
             title = "Bank vipiskasi" if name.startswith("analyze") else "Didox EHF"

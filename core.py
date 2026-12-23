@@ -354,7 +354,7 @@ OFFLINE = "offline:"
 FILES = "files:"
 # Tahlil qoidalari o'zgarganda oshiriladi — eski tahlil qilingan jadvalda "qayta tekshiring" ogohlantirishi chiqadi
 ANALYSIS_VERSION = "2026-10-18.6"
-EHF_ANALYSIS_VERSION = "2026-10-29.1"
+EHF_ANALYSIS_VERSION = "2026-12-23.1"
 
 
 async def load_statement(session: Session, filename: str, content: bytes, is_sample: bool = False) -> dict:

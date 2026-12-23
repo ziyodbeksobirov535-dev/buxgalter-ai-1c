@@ -1070,7 +1070,7 @@
 
         <div x-show="mode==='didox' && edocsEnabled()" class="rounded-xl border border-sky-300 bg-sky-50 dark:bg-slate-900 p-4 mb-4 space-y-3">
           <p class="font-semibold">📑 E-DOCS ↔ 1C nazorati — faqat o‘qish</p>
-          <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
+          <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
             <template x-for="metric in ehfMetrics()" :key="metric.label">
               <div class="rounded-xl border bg-white dark:bg-slate-900 p-3"><div class="text-xs text-slate-500" x-text="metric.label"></div><div class="mt-1 text-xl font-semibold" x-text="metric.count"></div></div>
             </template>
@@ -1263,6 +1263,7 @@
                       <span class="inline-block text-xs font-medium px-2 py-1 rounded-lg leading-tight" :class="rowStatusClass(r)" x-text="r.status_label"></span>
                       <div x-show="r.diffs && r.diffs.length" class="mt-1 text-[11px] text-rose-600 dark:text-rose-400" x-text="(r.diffs || []).join('; ')"></div>
                       <div x-show="r.comparison_warnings?.length" class="mt-1 text-[11px] text-amber-700 dark:text-amber-300" x-text="(r.comparison_warnings || []).join('; ')"></div>
+                      <div x-show="r.notes?.length" class="mt-1 text-[11px] text-slate-500 dark:text-slate-400" x-text="(r.notes || []).join('; ')"></div>
                       <div x-show="r.posted_number" class="mt-1 text-[11px] text-brand-600 dark:text-sky-400" x-text="'1C: ' + r.posted_number + ' (qoralama' + (r.forced ? ', majburan' : '') + ')'"></div>
                       <div x-show="r.overridable" class="mt-1 text-[11px] text-amber-600 dark:text-amber-400">👁 Tekshirish orqali baribir yozish mumkin</div>
                       <div x-show="r.exported_at" class="mt-1 text-[11px] text-sky-600 dark:text-sky-400" x-text="exportedLabel(r)"></div>
@@ -1312,6 +1313,7 @@
                     <button x-show="r.account_source==='manual' && canPost && r.counterparty_inn && !r.posted" @click="remember(r)" class="mt-1 text-[11px] rounded-md border border-violet-300 text-violet-700 px-1.5 py-0.5">💾 Eslab qol</button>
                     <div x-show="r.diffs && r.diffs.length" class="text-[11px] text-rose-600" x-text="(r.diffs || []).join('; ')"></div>
                     <div x-show="r.comparison_warnings?.length" class="text-[11px] text-amber-700 dark:text-amber-300" x-text="(r.comparison_warnings || []).join('; ')"></div>
+                    <div x-show="r.notes?.length" class="text-[11px] text-slate-500 dark:text-slate-400" x-text="(r.notes || []).join('; ')"></div>
                     <div x-show="r.blockers.length" class="text-[11px] text-rose-600" x-text="'⚠️ ' + (r.blockers[0] || '')"></div>
                     <div x-show="r.overridable" class="text-[11px] text-amber-600">👁 Tekshirish orqali baribir yozish mumkin</div>
                     <div class="mt-2 flex gap-2">
@@ -1642,6 +1644,7 @@
             </template>
             <template x-for="d in (detail.row.diffs || [])" :key="d"><div class="mt-1 text-xs text-rose-600" x-text="'🔴 ' + d"></div></template>
             <template x-for="w in (detail.row.comparison_warnings || [])" :key="w"><div class="mt-1 text-xs text-amber-700 dark:text-amber-300" x-text="'⚠️ ' + w"></div></template>
+            <template x-for="n in (detail.row.notes || [])" :key="n"><div class="mt-1 text-xs text-slate-500 dark:text-slate-400" x-text="'ℹ️ ' + n"></div></template>
           </div>
 
           <template x-if="detail.row.reconcile==='onec_only' && detail.row.flow==='out' && canPost">
@@ -1882,7 +1885,7 @@ function app() {
     pages() {
       const v = this.data.vipiska, d = this.data.didox;
       const bank = v ? (v.kpis.ready || v.exportable || 0) : 0;
-      const didox = d ? d.rows.filter(r => ['new', 'unchecked'].includes(r.status) && !r.posted).length : 0;
+      const didox = d ? d.rows.filter(r => r.reconcile ? r.reconcile === 'missing' : ['new', 'unchecked'].includes(r.status) && !r.posted).length : 0;
       return [
         { id: 'home', icon: '🏠', label: 'Bosh sahifa', short: 'Bosh' },
         { id: 'bank', icon: '🏦', label: 'Bank vipiskalari', short: 'Bank', badge: bank || '' },
@@ -2493,11 +2496,12 @@ function app() {
       const c = this.snap?.ehf_summary?.counts || {};
       return [{label:'Yuklangan EHF', count:this.rows.filter(r=>r.reconcile!=='onec_only').length},
               {label:'1C bilan mos', count:c.matched || 0}, {label:'1C da topilmadi', count:c.missing || 0},
-              {label:'Farq / nazorat', count:(c.differences||0)+(c.partial||0)+(c.deleted_in_1c||0)+(c.onec_only||0)+(c.unchecked||0)}];
+              {label:'Farq bor', count:(c.differences||0)+(c.deleted_in_1c||0)},
+              {label:'Qo‘lda ko‘rish', count:(c.partial||0)+(c.onec_only||0)+(c.correction||0)+(c.unchecked||0)}];
     },
     rowCats() {
       if (this.mode === 'didox' && this.edocsEnabled()) {
-        const labels = {matched:'🟢 1C bilan mos', missing:'🟡 1C da topilmadi', differences:'🔴 Rekvizitlarda farq', partial:'🟠 Tovarlar to‘liq tekshirilmadi', deleted_in_1c:'🔴 O‘chirilgan EHF, 1C da bor', onec_only:'🟠 1C da bor, EHFda topilmadi', unchecked:'⚪ Tekshirilmagan', skipped:'Holati bo‘yicha tekshirilmaydi', deleted_absent:'O‘chirilgan, 1C da faol hujjat yo‘q'};
+        const labels = {matched:'🟢 1C bilan mos', missing:'🟡 1C da topilmadi', differences:'🔴 Rekvizitlarda farq', partial:'🟠 Tovarlar to‘liq tekshirilmadi', deleted_in_1c:'🔴 O‘chirilgan EHF, 1C da bor', onec_only:'🟠 1C da bor, EHFda topilmadi', correction:'⚪ Tuzatuvchi faktura', unchecked:'⚪ Tekshirilmagan', skipped:'Holati bo‘yicha tekshirilmaydi', deleted_replaced:'O‘chirilgan, o‘rniga boshqa faktura bor', deleted_absent:'O‘chirilgan, 1C da faol hujjat yo‘q'};
         return [{id:'all',label:'📋 Hammasi',count:this.rows.length}, ...Object.entries(labels).map(([id,label])=>({id,label,count:this.rows.filter(r=>this.rowCat(r)===id).length}))];
       }
       const n = (id) => this.rows.filter(r => this.rowCat(r) === id).length;

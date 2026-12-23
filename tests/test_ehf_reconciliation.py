@@ -213,3 +213,110 @@ def test_item_names_with_1c_suffix_and_unicode_x_match():
     onec[1]['qty'] = 11
     diffs, _ = compare_items({'items': ehf}, {'items': onec})
     assert diffs == ['Miqdor farqli: Kabel A 4x2x0,52']
+
+
+# ---------------------------------------------------------------- yolg'on signallar
+SF_OUT, SF_IN = ENTITIES['out'][1], ENTITIES['in'][1]
+
+
+def sale(ref='sale-1', num='0000-000000000900', day='2026-01-10', amount=112, **kw):
+    doc=document(OUT);doc.update(Ref_Key=ref,Number=num,Date=day+'T12:00:00',СуммаДокумента=amount)
+    del doc['НомерВходящегоДокумента'],doc['ДатаВходящегоДокумента']
+    doc['Товары'][0]['Сумма']=amount
+    doc.update(kw);return doc
+
+
+def tax_of(doc, entity=SF_OUT, **kw):
+    tax={k:v for k,v in doc.items() if k!='Товары'}
+    tax.update(_entity=entity,Ref_Key='tax-'+doc['Ref_Key'],Number='0000-0000000999  ',ДокументОснование=doc['Ref_Key'],**kw);return tax
+
+
+def go(invs, docs, start='2026-01-01', end='2026-01-31'):
+    onec=OneC(docs);onec._metadata=AsyncMock(return_value={'sets':{IN,OUT,SF_IN,SF_OUT}})
+    return asyncio.run(reconcile(invs,onec,'000000000',start,end))
+
+
+def out(num='7', **kw):
+    inv=invoice('out');inv.update(id='ehf-'+num,number=num,**kw);return inv
+
+
+def test_own_1c_sale_number_is_note_not_difference():
+    doc=sale()
+    rows,summary=go([out()],[doc,tax_of(doc)])
+    assert [r['reconcile'] for r in rows]==['matched'] and not rows[0]['diffs']
+    assert rows[0]['notes']==['1C dagi raqami: 0000-000000000900'] and len(rows[0]['matches'])==2
+    assert summary['counts']=={'matched':1}
+
+
+def test_one_document_cannot_cover_two_equal_invoices():
+    # Bir kunda bir xil summali ikki faktura, 1C da bitta sotuv: ikkinchisi yashirilmaydi
+    rows,_=go([out('7'),out('8')],[sale(num='0000-000000000008')])
+    assert {r['number']:r['reconcile'] for r in rows}=={'7':'missing','8':'matched'}
+
+
+def test_extra_equal_sale_in_1c_stays_visible():
+    rows,_=go([out()],[sale(),sale('sale-2')])
+    assert sorted(r['reconcile'] for r in rows)==['matched','onec_only']
+
+
+def test_sale_entered_on_other_day_is_difference_not_missing():
+    rows,_=go([out('592')],[sale(num='0000-000000000592',day='2026-01-07')])
+    assert [r['reconcile'] for r in rows]==['differences'] and rows[0]['diffs']==['Faktura sanasi farqli: 2026-01-07']
+
+
+def test_same_monthly_amount_does_not_match_other_month():
+    rows,_=go([out('20',date='2026-01-31')],[sale(day='2026-01-02')])
+    assert sorted(r['reconcile'] for r in rows)==['missing','onec_only']
+
+
+def test_same_sale_number_with_other_amount_is_difference():
+    rows,_=go([out('592')],[sale(num='0000-000000000592',amount=500)])
+    assert rows[0]['reconcile']=='differences' and 'Faktura umumiy summasi farqli.' in rows[0]['diffs'] and len(rows)==1
+
+
+def test_same_number_of_unrelated_partner_is_not_a_match():
+    inv=invoice();inv.update(counterparty_inn='000000002',total=999)
+    rows,_=run([inv],[document()])
+    assert {r['reconcile'] for r in rows}=={'missing','onec_only'}
+
+
+def test_purchase_without_external_number_follows_its_tax_invoice():
+    doc=document();del doc['НомерВходящегоДокумента'],doc['ДатаВходящегоДокумента'];doc['Date']='2026-01-12T09:00:00'
+    tax=tax_of(doc,SF_IN,НомерВходящегоДокумента='7',ДатаВходящегоДокумента='2026-01-10')
+    rows,_=go([invoice()],[doc,tax])
+    assert [r['reconcile'] for r in rows]==['matched'] and rows[0]['notes']==['1C ga kiritilgan sana: 2026-01-12']
+
+
+def test_deleted_invoice_replaced_by_active_one_is_not_alert():
+    old=out('6',ehf_status='deleted')
+    rows,_=go([old,out('7')],[sale()])
+    assert {r['number']:r['reconcile'] for r in rows}=={'6':'deleted_replaced','7':'matched'}
+    # Ikkinchi, egasiz hujjat bo'lsa ogohlantirish qoladi
+    rows,_=go([old,out('7')],[sale(),sale('sale-2')])
+    assert {r['number']:r['reconcile'] for r in rows}=={'6':'deleted_in_1c','7':'matched'}
+
+
+def test_marked_deleted_copy_is_ignored_when_active_document_exists():
+    copy=document();copy.update(Ref_Key='old-copy',DeletionMark=True,Posted=False)
+    rows,_=run([invoice()],[copy,document()])
+    assert rows[0]['reconcile']=='matched' and rows[0]['match']['ref']=='synthetic-doc'
+
+
+def test_correction_invoice_is_not_reported_missing():
+    for total in (0,-50):
+        rows,_=go([out(total=total)],[])
+        assert rows[0]['reconcile']=='correction' and rows[0]['status']=='unchecked'
+
+
+def test_number_lookalike_letters_and_blank_external_number():
+    inv=invoice();inv['number']='859/к';doc=document();doc['НомерВходящегоДокумента']='859/k'
+    assert run([inv],[doc])[0][0]['reconcile']=='matched'
+    assert go([out()],[sale(НомерИсходящегоДокумента=' ')])[0][0]['reconcile']=='matched'
+    # Boshqa raqam yozilgan bo'lsa — farq
+    assert go([out()],[sale(НомерИсходящегоДокумента='565')])[0][0]['diffs']==['Faktura raqami farqli: 1C da 565']
+
+
+def test_onec_only_mentions_rejected_invoice():
+    rows,_=go([out('9',ehf_status='rejected',ehf_status_label='Rad etilgan')],[sale()])
+    only=next(r for r in rows if r['reconcile']=='onec_only')
+    assert 'Rad etilgan' in only['notes'][0] and '№ 9' in only['notes'][0]

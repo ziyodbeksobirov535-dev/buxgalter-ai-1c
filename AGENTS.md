@@ -212,3 +212,12 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
   yetmagan, 1C da hech narsa yaratilmagan (o'qib tasdiqlandi), `ehf_onec_drafts` qaydi o'chdi. Yozish uchun uzcloud
   OData'da POST ni ochishi kerak. Shu sinovda topilgan: sanasi boshqa kiritilgan 1C hujjati (0000-…592 ↔ 592) ham
   dublikat deb to'xtatiladi. Kirim fakturalarni 1C ning o'z EDO moduli avtomatik yaratayotgani ko'rindi.
+
+## Claude: EHF sverkasidagi yolg'on signallar (2026-12-23)
+- Egasi loyihani soddalashtirishni so'radi; 1-bosqich — yolg'on signallar. `services_ehf`: `bundles_of` (hujjat + schyot-faktura,
+  `ДокументОснование`), `assign` (bittaga-bitta, ishonchli belgidan boshlab), `header_diffs` → (farqlar, izohlar). `matching`
+  saqlandi — 1C qoralamasi dublikat tekshiruvi ham shundan foydalanadi. Yangi kodlar: `deleted_replaced`, `correction`; qatorda `notes`.
+- Haqiqiy 1C dan bir marta olingan nusxada (faqat GET) sinaldi: chiqimda mos 0 → 470, farq 531 → 56; «1C da topilmadi» 31 → 13.
+  Mustaqil tekshiruv: mos qatorlarda STIR/summa farqi va bitta hujjatning ikki EHF ga tushishi yo'q.
+- `EHF_ANALYSIS_VERSION` oshdi: eski jadval «qayta tekshiring» deydi. Keyingi bosqichlar: «Bugun» ekrani, keyin avtomatik
+  ishga tushish + kunlik yangilash + Telegram xabari (egasi hali tasdiqlamagan).

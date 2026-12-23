@@ -61,6 +61,7 @@ def context_for(session, row):
             'onec_hujjatlar_jami': len(matches), 'natija': row.get('reconcile'),
             'izoh': row.get('status_reason'), 'tasdiqlangan_farqlar': row.get('diffs', [])[:50],
             'tekshiruv_ogohlantirishlari': row.get('comparison_warnings', [])[:50],
+            'izohlar_farq_emas': row.get('notes', [])[:50],
             'qamrov_ogohlantirishlari': warnings, 'davr': session.ehf_summary.get('period'),
             'yuklangan_vaqt': session.analyzed_with.get('didox_loaded_at'),
             'eslatma': 'Jami berilgandan katta bo‘lsa ma’lumot qisqartirilgan; ko‘rinmagan qator haqida xulosa qilma.'}
