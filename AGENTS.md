@@ -221,3 +221,13 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
   Mustaqil tekshiruv: mos qatorlarda STIR/summa farqi va bitta hujjatning ikki EHF ga tushishi yo'q.
 - `EHF_ANALYSIS_VERSION` oshdi: eski jadval «qayta tekshiring» deydi. Keyingi bosqichlar: «Bugun» ekrani, keyin avtomatik
   ishga tushish + kunlik yangilash + Telegram xabari (egasi hali tasdiqlamagan).
+
+## Claude: «Bugun» ekrani va sodda dizayn (2026-12-23)
+- Egasi so'radi: qulay, sodda, tushunish oson. `services_today.build` — qilinadigan ishlar (sarlavha, bitta gap izoh, bitta tugma, `ids`);
+  faqat saqlangan sessiyadan, 1C/E-DOCS/AI ga so'rov yo'q (`/api/today`). Har EHF qatoriga bitta sabab: `services_ehf.issue_of`.
+  Natija eskirgan bo'lsa (`outdated`/`stale`) sonlar ko'rsatilmaydi, faqat «qayta tekshirish kerak».
+- `templates/index.html`: bosh sahifa = «Bugun» + «Pul holati»; grafiklar tugma ostida (`homeDetails`). Tugma `flt().only` filtri bilan
+  aynan shu qatorlarni ochadi. EHF sahifasi: 4 kartochka (bosilsa filtr), sana/holat filtri va izoh yig'ilgan, `read_only` da pastki panel yo'q.
+- Yangi matn yozganda: qisqa gap, atamasiz («sverka», «rekvizit», «OData» o'rniga oddiy so'z), har qatorda bitta amal.
+- Tekshiruv: `tests/test_today.py`; sun'iy nusxada kompyuter, telefon va tungi rejim ko'rildi, har tugma ochgan qatorlar soni mos keldi.
+  `tests/test_ehf_filters.py` (Playwright) yangi ko'rinishga moslandi, lekin bu Mac'da brauzer yo'q — ishga tushirilmadi.

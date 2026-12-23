@@ -22,6 +22,7 @@ import db
 import accounts_uz
 import services_ai
 import services_dashboard
+import services_today
 import services_files1c
 import services_notion
 import services_gsheets
@@ -429,6 +430,12 @@ async def dashboard(ctx: FirmCtx = Depends(firm_ctx)):
     data["firms"] = firms
     data["can_post"] = ctx.can_post
     return data
+
+
+@app.get("/api/today")
+def today(ctx: FirmCtx = Depends(firm_ctx)):
+    """☀️ «Bugun»: qilinadigan ishlar ro'yxati — saqlangan natijadan, 1C ga so'rovsiz."""
+    return services_today.build(ctx.session)
 
 
 @app.get("/api/balances")

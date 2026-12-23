@@ -1,6 +1,6 @@
 # EHF ↔ 1C nazorati
 
-EHF sahifasida kirim/chiqim alohida yo'nalishlarda ko'rsatiladi. Tovar kirimi pul chiqimi bilan aralashtirilmaydi. Sana oralig'ini tanlab “E-DOCS’dan yuklash” orqali saytda mavjud qabul qilingan, yuborilgan, tasdiqlangan, rad etilgan, qoralama va o'chirilgan holatlar olinadi.
+EHF sahifasida kirim/chiqim alohida yo'nalishlarda ko'rsatiladi. Tovar kirimi pul chiqimi bilan aralashtirilmaydi. “Davr”da sana oralig‘ini tanlab “Yangilash” orqali saytda mavjud qabul qilingan, yuborilgan, tasdiqlangan, rad etilgan, qoralama va o'chirilgan holatlar olinadi.
 
 ## Sverkaga kiradiganlar
 

@@ -5,7 +5,7 @@ schyotlarni **buxgalterning oldingi 1C yozuvlaridan o'rganadigan** va yangi hujj
 **qoralama** (`Posted: false`) sifatida kirituvchi tizim.
 
 - 🖥️ Ko'p sahifali Web App (chap menyu / telefonda pastki menyu), yorug'/to'q rejim, 100% o'zbek tilida:
-  🏠 Bosh sahifa · 🏦 Bank vipiskalari · 📑 Didox · 📦 Sklad · 📚 Hisob qoidalari · ⚙️ Sozlamalar;
+  ☀️ Bugun · 🏦 Bank vipiskalari · 📑 Didox · 📦 Sklad · 📚 Hisob qoidalari · ⚙️ Sozlamalar;
   🤖 AI Copilot — istalgan sahifadan ochiladigan suzuvchi panel
 - 🔐 Login va parol bilan kirish, rollar: **Administrator / Buxgalter / Firma egasi / Kuzatuvchi**
 - 🏢 **Bir akkauntdan bir nechta firma** — har birining o'z 1C bazasi (yoki bitta bazadagi alohida tashkiloti)
@@ -78,7 +78,9 @@ Sozlamalar **Tizim holati**, **Joriy firma**, **Ulanishlar**, **Hisob qoidalari*
 Firma rekvizitlari «Joriy firma»da, 1C/E-DOCS/Didox/Notion esa «Ulanishlar»da sozlanadi.
 Buxgalter va kuzatuvchi hisob qoidalariga avvalgi huquqlari bilan kira oladi.
 
-- **🏠 Bosh sahifa** — **51.10 qoldig'i** (1C provodkalaridan; 1C yo'q bo'lsa — vipiskaning yakuniy qoldig'i).
+- **☀️ Bugun** — dastur ochilganda birinchi ekran: bugun nima qilish kerakligi oddiy ro'yxatda, har qatorda bitta tugma. Tugma aynan
+  shu hujjatlarni ochadi. Ro'yxat saqlangan natijadan darhol chiqadi (1C kutilmaydi).
+- **Grafiklar va qarzlar** (shu sahifada, tugma bilan ochiladi) — **51.10 qoldig'i** (1C provodkalaridan; 1C yo'q bo'lsa — vipiskaning yakuniy qoldig'i).
   1C dagi qoldiq bugungi emas — **1C ga oxirgi kiritilgan bank hujjati sanasidagi** holat: shu sana va
   "⏳ 1C N kun orqada" belgisi ko'rsatiladi, yonida bankdagi haqiqiy qoldiq (oxirgi vipiska bo'yicha);
   **⚖️ sverka**: vipiska yakuniy qoldig'i ↔ 1C dagi 51.10 (o'sha kun oxirida) — farq 1C ga hali kiritilmagan
@@ -322,6 +324,7 @@ services_1c.py       1C OData: Ref_Key, dublikat, tarixdan o'rganish, qoralama; 
 services_vipiska.py  Excel / CSV / 1CClientBankExchange parser, tahlil, payload
 services_didox.py    Didox EHF ↔ ПоступлениеТоваровУслуг
 services_rules.py    Hisob qoidalari: 1C tarixidan o'rganish, ustuvorlik, Excel
+services_today.py     «Bugun» ro'yxati: qilinadigan ishlar (saqlangan natijadan, 1C ga so'rovsiz)
 services_dashboard.py Bosh sahifa va Sklad: 1C qoldiqlari, sverka, aylanma, qarzlar, bugungi ishlar
 services_files1c.py  1C bilan fayl orqali: Excel eksportlari → 1C nusxasi, OSV qoldiqlari, 1CClientBankExchange
 services_ai.py       Gemini Function Calling + Demo AI + OpenAI/Claude zaxira
@@ -348,6 +351,7 @@ Firma ichidagi so'rovlar `X-Firm-Id` sarlavhasi bilan yuboriladi; hammasi login 
 | GET/POST/DELETE | `/api/1c-files…` | 1C Excel eksportlari (o'qish, o'rganish, o'chirish) |
 | POST | `/api/vipiska/export-1c` | 1C ga import fayli (1CClientBankExchange) |
 | GET | `/api/vipiska/checklist` | 📋 Tekshiruv ro'yxati (Excel): schyot, avans, shartnoma |
+| GET | `/api/today` | «Bugun»: qilinadigan ishlar ro'yxati (1C ga so'rovsiz) |
 | GET | `/api/dashboard` | Bosh sahifa: qoldiq, sverka, aylanma, qarzlar, bugungi ishlar, firmalar |
 | GET | `/api/balances?account=63.10` | Tanlangan schyot qoldig'i kontragentlar bo'yicha |
 | GET | `/api/stock` | Ombor qoldiqlari nomenklatura bo'yicha |

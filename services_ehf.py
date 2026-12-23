@@ -68,6 +68,28 @@ def result(row, code, status, text, matches=(), diffs=()):
     return row
 
 
+def issue_of(row):
+    """Qatorning asosiy muammosi — «Bugun» ro'yxati uchun bitta kod; muammo bo'lmasa None."""
+    code, flow = row.get('reconcile'), row.get('flow', 'in')
+    if code is None:  # eski Didox oqimi
+        if row.get('posted'): return None
+        return {'new': 'missing_' + flow, 'unchecked': 'unchecked', 'discrepancy': 'amount'}.get(row.get('status'))
+    if code == 'missing':
+        # Kirim hali imzolanmagan — avval EHF da qaror qilinadi, keyin 1C ga kiritiladi
+        return 'pending_in' if flow == 'in' and row['ehf_status'] in ('sended', 'received') else 'missing_' + flow
+    if code == 'onec_only': return 'onec_only_' + flow
+    if code in ('deleted_in_1c', 'correction', 'unchecked'): return code
+    if code == 'differences':
+        d = row.get('diffs') or []
+        def has(*starts): return any(x.startswith(starts) for x in d)
+        if has('Kontragent'): return 'counterparty'
+        if has('Bir turdagi', 'Tasdiqlangan EHF', '1C hujjati o‘chirish'): return 'document'
+        if has('Faktura umumiy', 'Miqdor', 'Qator summasi', 'QQS', '1C da EHFga'): return 'amount'
+        return 'requisites' if has('Faktura') else 'mxik'
+    if row['ehf_status'] in ('sended', 'received'): return 'pending_' + flow
+    return 'partial' if code == 'partial' else None
+
+
 async def read_onec(onec, expected, start, end):
     """To'liq va tashkilotga chegaralangan ro'yxat; xato nol deb olinmaydi."""
     datasets, errors = {}, {}

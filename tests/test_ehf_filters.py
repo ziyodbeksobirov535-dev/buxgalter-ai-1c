@@ -50,6 +50,7 @@ def test_browser_ehf_filters(tmp_path, monkeypatch):
                 await page.goto(origin+'/#/didox',wait_until='networkidle')
                 async def count(n):await pw.expect(page.locator('tbody tr:visible')).to_have_count(n)
                 await count(3)
+                await page.get_by_role('button',name='Sana va holat',exact=True).click()
                 await page.get_by_title('EHF holati',exact=True).select_option('sended');await count(1)
                 assert await page.locator('tbody tr:visible').filter(has_text='EHF-IN').count()==1
                 await page.get_by_role('button',name='✕ Tozalash',exact=True).click();await count(3)

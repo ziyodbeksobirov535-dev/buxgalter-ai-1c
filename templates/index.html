@@ -88,7 +88,7 @@
             <button x-show="isDemoFirm()" @click="loadSample()" class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium px-3 py-1.5">🧪 <span class="hidden xl:inline">Test namunasi</span></button>
           </div>
         </template>
-        <template x-if="page==='didox'">
+        <template x-if="page==='didox' && !edocsEnabled()">
           <button @click="loadDidox()" class="inline-flex items-center gap-1.5 rounded-full bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-3.5 py-1.5">🔄 <span class="hidden sm:inline" x-text="edocsEnabled() ? 'E-DOCS’dan yuklash' : 'Didox’dan yuklash'"></span></button>
         </template>
         <!-- holat: 1C va AI (nuqta + matn katta ekranda) -->
@@ -136,16 +136,59 @@
       <div x-show="noFirms" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center text-sm">
         <div class="text-3xl">🏢</div><p class="mt-2">Sizga hali hech qanday firma biriktirilmagan — "Egasi"ga murojaat qiling.</p>
       </div>
-      <div x-show="!noFirms && dashLoading && !dash" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500">
+      <!-- ☀️ Bugun: qilinadigan ishlar (saqlangan natijadan, darhol) + pul holati -->
+      <div x-show="!noFirms" class="grid lg:grid-cols-[minmax(0,1fr)_300px] gap-4 items-start">
+        <section aria-label="Bugungi ishlar" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+          <div class="px-4 sm:px-5 pt-4 sm:pt-5 pb-3">
+            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight" x-text="'Bugun, ' + todayLabel()"></h1>
+            <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400" x-text="todaySummary()"></p>
+          </div>
+          <div class="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800">
+            <template x-for="i in todayItems()" :key="i.id">
+              <button @click="openToday(i)" :data-task="i.id" class="w-full text-left flex items-center gap-3 px-4 sm:px-5 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                <i class="shrink-0 h-2.5 w-2.5 rounded-full" :class="{ bad: 'bg-rose-500', warn: 'bg-amber-400', info: 'bg-slate-300 dark:bg-slate-600' }[i.level]"></i>
+                <span class="flex-1 min-w-0">
+                  <span class="block font-medium leading-snug" x-text="i.title"></span>
+                  <span class="block mt-0.5 text-[13px] leading-snug text-slate-500 dark:text-slate-400" x-text="i.help + (i.sum ? ' Jami ' + fmtShort(i.sum) + ' so‘m.' : '')"></span>
+                </span>
+                <span class="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium" :class="i.action !== 'open' ? 'bg-brand-600 text-white' : 'border border-slate-300 dark:border-slate-700'" x-text="i.button"></span>
+              </button>
+            </template>
+            <button x-show="todayMinor().length" @click="todayAll = !todayAll" :aria-expanded="todayAll" class="w-full text-left px-4 sm:px-5 py-3 text-sm text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                    x-text="todayAll ? 'Kamroq ko‘rsatish' : 'Shoshilinch emas: yana ' + todayMinor().length + ' ta'"></button>
+            <div x-show="today && !today.items.length" class="px-5 py-8 text-center">
+              <div class="text-3xl">✅</div><p class="mt-2 font-medium">Hammasi joyida</p><p class="text-sm text-slate-500">Hozir qiladigan ish yo‘q.</p>
+            </div>
+          </div>
+          <p x-show="todayOk()" class="px-4 sm:px-5 py-3 border-t border-slate-100 dark:border-slate-800 text-sm text-emerald-700 dark:text-emerald-400" x-text="'✓ ' + todayOk()"></p>
+        </section>
+
+        <section aria-label="Pul holati" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5">
+          <div class="flex items-center"><h2 class="font-semibold">Pul holati</h2>
+            <button @click="loadDash()" :disabled="dashLoading" title="1C dan yangilash" class="ml-auto text-sm" :class="dashLoading ? 'animate-spin' : ''">🔄</button></div>
+          <p x-show="!dash" class="mt-3 text-sm text-slate-500" x-text="dashLoading ? '1C dan o‘qilmoqda…' : '1C dan o‘qilmadi. 🔄 ni bosing.'"></p>
+          <dl x-show="dash" class="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
+            <template x-for="m in moneyLines()" :key="m.label">
+              <div class="py-2.5"><dt class="text-[13px] text-slate-500 dark:text-slate-400" x-text="m.label"></dt>
+                <dd class="text-lg font-semibold num" x-text="m.value"></dd>
+                <dd x-show="m.hint" class="text-[11px] text-amber-700 dark:text-amber-400" x-text="m.hint"></dd></div>
+            </template>
+          </dl>
+        </section>
+      </div>
+      <button x-show="!noFirms" @click="toggleDetails()" :aria-expanded="homeDetails" class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-2.5 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+              x-text="homeDetails ? 'Grafiklar va qarzlarni yopish ▴' : 'Grafiklar va qarzlar ▾'"></button>
+
+      <div x-show="homeDetails && !noFirms && dashLoading && !dash" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500">
         <div class="inline-block h-6 w-6 rounded-full border-2 border-brand-500 border-t-transparent animate-spin"></div>
         <div class="mt-2">1C dan qoldiq va aylanma o'qilmoqda…</div>
       </div>
-      <template x-if="dash && !noFirms">
+      <template x-if="dash && !noFirms && homeDetails">
         <div class="space-y-4">
           <!-- Sarlavha -->
           <div class="flex flex-wrap items-end gap-3 rise">
             <div>
-              <h1 class="text-xl sm:text-2xl font-semibold tracking-tight">Bosh sahifa</h1>
+              <h2 class="text-lg font-semibold tracking-tight">Moliyaviy ko‘rsatkichlar</h2>
               <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400" x-text="homeSubtitle()"></p>
             </div>
             <div class="ml-auto flex items-center gap-2">
@@ -307,9 +350,9 @@
             </div>
           </div>
 
-          <!-- Sverka · Bugungi ishlar -->
-          <div class="grid lg:grid-cols-3 gap-3 sm:gap-4">
-            <div class="lg:col-span-2 rounded-2xl p-4 sm:p-5 border bg-white dark:bg-slate-900 dark:border-slate-800 rise" :class="sverkaClass()" style="animation-delay:560ms">
+          <!-- Sverka -->
+          <div>
+            <div class="rounded-2xl p-4 sm:p-5 border bg-white dark:bg-slate-900 dark:border-slate-800 rise" :class="sverkaClass()" style="animation-delay:560ms">
               <div class="flex items-center gap-2">
                 <span class="h-7 w-7 rounded-lg bg-slate-100 dark:bg-slate-800 grid place-items-center text-xs">⚖️</span>
                 <span class="font-medium text-sm">Sverka: vipiska ↔ 1C (51.10)</span>
@@ -326,25 +369,6 @@
                 </div>
               </template>
               <p x-show="!dash.balance.sverka" class="mt-3 text-xs text-slate-500 leading-relaxed" x-text="sverkaHint()"></p>
-            </div>
-            <div class="rounded-2xl border bg-white dark:bg-slate-900 dark:border-slate-800 p-4 sm:p-5 rise" style="animation-delay:620ms">
-              <div class="flex items-center gap-2">
-                <span class="h-7 w-7 rounded-lg bg-slate-100 dark:bg-slate-800 grid place-items-center text-xs">📋</span>
-                <span class="font-medium text-sm">Bugungi ishlar</span>
-              </div>
-              <div class="mt-2 space-y-0.5">
-                <template x-for="t in todoItems()" :key="t.id">
-                  <a :href="'#/' + t.page" class="flex items-center gap-2 rounded-xl px-2 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm">
-                    <span x-text="t.icon"></span><span class="flex-1 min-w-0" x-text="t.text"></span>
-                    <span class="text-xs rounded-full px-2 py-0.5 num" :class="t.cls" x-text="t.count"></span>
-                  </a>
-                </template>
-                <div x-show="!todoItems().length" class="px-2 py-3 text-sm text-slate-500">✅ Hozircha kutilayotgan ish yo'q</div>
-              </div>
-              <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-1.5 text-[11px]">
-                <span class="px-2 py-0.5 rounded-full border" :class="badgeClass(status.onec.ok, status.onec.mode!=='live')" x-text="onecBadge()"></span>
-                <span class="px-2 py-0.5 rounded-full border" :class="badgeClass(status.ai.ok, !status.ai.ok)" x-text="aiBadge()"></span>
-              </div>
             </div>
           </div>
 
@@ -1068,23 +1092,29 @@
           </div>
         </div>
 
-        <div x-show="mode==='didox' && edocsEnabled()" class="rounded-xl border border-sky-300 bg-sky-50 dark:bg-slate-900 p-4 mb-4 space-y-3">
-          <p class="font-semibold">📑 E-DOCS ↔ 1C nazorati — faqat o‘qish</p>
-          <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
-            <template x-for="metric in ehfMetrics()" :key="metric.label">
-              <div class="rounded-xl border bg-white dark:bg-slate-900 p-3"><div class="text-xs text-slate-500" x-text="metric.label"></div><div class="mt-1 text-xl font-semibold" x-text="metric.count"></div></div>
+        <div x-show="mode==='didox' && edocsEnabled()" class="space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="mr-auto w-full sm:w-auto"><h1 class="text-lg font-semibold">Fakturalar</h1><p class="text-xs text-slate-500 dark:text-slate-400" x-text="ehfFresh()"></p></div>
+            <button @click="ehfPeriod = !ehfPeriod" :aria-expanded="ehfPeriod" class="rounded-lg border border-slate-300 dark:border-slate-700 text-sm px-3 py-2">📅 Davr</button>
+            <button @click="loadDidox()" :disabled="loading" class="rounded-lg bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-2">🔄 Yangilash</button>
+          </div>
+          <div x-show="ehfPeriod" class="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 text-sm">
+            <label>Boshlanish sanasi<input type="date" x-model="ehfFrom" class="mt-1 block rounded-lg border p-1.5 text-slate-900"></label>
+            <label>Tugash sanasi<input type="date" x-model="ehfTo" class="mt-1 block rounded-lg border p-1.5 text-slate-900"></label>
+            <p class="text-xs text-slate-500 max-w-xs">Bo‘sh qoldirilsa hamma fakturalar olinadi. Tanlab, «Yangilash»ni bosing.</p>
+          </div>
+          <div x-show="rows.length" class="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
+            <template x-for="m in ehfMetrics()" :key="m.id">
+              <button @click="setFilter('cat', flt().cat === m.id ? 'all' : m.id)" :aria-pressed="flt().cat === m.id" class="text-left rounded-xl border bg-white dark:bg-slate-900 p-3 hover:border-brand-500"
+                      :class="flt().cat === m.id ? 'border-brand-500 ring-1 ring-brand-500' : 'border-slate-200 dark:border-slate-800'">
+                <span class="block text-2xl font-semibold num" :class="m.cls" x-text="m.count"></span><span class="block text-[13px] text-slate-500 dark:text-slate-400" x-text="m.label"></span></button>
             </template>
           </div>
-          <template x-for="warning in (snap?.ehf_summary?.warnings || [])" :key="warning"><p class="text-sm text-amber-700 dark:text-amber-300" x-text="'⚠️ ' + warning"></p></template>
-          <p class="text-sm">Kirim va chiqim fakturalari holatlari bilan olinadi. Imzo kutilmoqda va tasdiqlanganlar 1C bilan solishtiriladi; o‘chirilgan EHF uchun 1C da hujjat borligi tekshiriladi. Hujjat yaratish, imzolash va 1C ga yozish yopiq.</p>
-          <div class="flex flex-wrap items-end gap-3">
-            <label>Boshlanish sanasi<input type="date" x-model="ehfFrom" class="block rounded border p-2 text-slate-900"></label>
-            <label>Tugash sanasi<input type="date" x-model="ehfTo" class="block rounded border p-2 text-slate-900"></label>
-            <button @click="loadDidox()" :disabled="loading" class="rounded bg-brand-600 text-white px-4 py-2">🔄 E-DOCS’dan yuklash</button>
-          </div>
-          <p x-show="snap?.ehf_summary?.period" class="text-xs" x-text="'Tekshirilgan davr: ' + (snap?.ehf_summary?.period?.from || '') + ' — ' + (snap?.ehf_summary?.period?.to || '')"></p>
-          <p x-show="snap?.loaded_at" class="text-xs" x-text="'Oxirgi yuklash: ' + new Date(snap?.loaded_at).toLocaleString()"></p>
-          <p x-show="snap?.offline" class="text-sm">1C tekshiruvi to‘liq bajarilmadi. Sabablar yuqorida ko‘rsatilgan; ulanish va OData obyektlarini tekshiring.</p>
+          <p x-show="snap?.offline" class="text-sm text-amber-700 dark:text-amber-300">1C bilan to‘liq solishtirilmadi. Ulanishni tekshirib, qayta yangilang.</p>
+          <details class="text-xs text-slate-500 dark:text-slate-400"><summary class="cursor-pointer">Bu qanday ishlaydi?</summary>
+            <p class="mt-1">E-DOCS’dagi kirim va chiqim fakturalari 1C hujjatlari bilan solishtiriladi. Dastur bu yerda faqat o‘qiydi: imzolamaydi va 1C dagi hujjatlarni o‘zgartirmaydi.</p>
+            <template x-for="warning in (snap?.ehf_summary?.warnings || [])" :key="warning"><p class="mt-1" x-text="'⚠️ ' + warning"></p></template>
+          </details>
         </div>
 
         <!-- Bo'sh holat -->
@@ -1157,9 +1187,16 @@
           <div class="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 text-sm px-3 py-2" x-text="'⚠️ ' + w"></div>
         </template>
 
+        <!-- «Bugun»dan ochilgan ro'yxat -->
+        <div x-show="flt().only && !loading" class="rounded-xl border border-brand-500 bg-brand-50 dark:bg-brand-900/20 px-4 py-3 flex flex-wrap items-center gap-3">
+          <a href="#/home" class="text-sm font-medium text-brand-700 dark:text-sky-300">← Bugun</a>
+          <div class="flex-1 min-w-[200px]"><div class="font-medium" x-text="flt().only?.title"></div><div class="text-[13px] text-slate-600 dark:text-slate-300" x-text="flt().only?.help"></div></div>
+          <button @click="resetFilter()" class="text-sm underline">Hammasini ko‘rsatish</button>
+        </div>
+
         <!-- Jadval -->
         <div x-show="rows.length && !loading" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
-          <div class="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 text-sm">
+          <div x-show="!(mode==='didox' && edocsEnabled())" class="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 text-sm">
             <span class="font-semibold" x-text="mode==='vipiska' ? 'Vipiska qatorlari' : (edocsEnabled() ? 'E-DOCS EHF hujjatlari' : 'Didox EHF hujjatlari')"></span>
             <span x-show="mode==='vipiska' && snap?.period" class="text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-sky-300 num" x-text="periodLabel()"></span>
             <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500" x-text="onecChip()"></span>
@@ -1183,13 +1220,14 @@
             <select :value="flt().dir" @change="setFilter('dir', $event.target.value)" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1">
               <option value="">⬇️⬆️ Hammasi</option><option value="kirim">⬇️ Kirim</option><option value="chiqim">⬆️ Chiqim</option>
             </select>
-            <select x-show="mode==='didox' && edocsEnabled()" :value="flt().ehf || ''" @change="setFilter('ehf', $event.target.value)" title="EHF holati" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1">
+            <select x-show="mode==='didox' && edocsEnabled() && ehfMore()" :value="flt().ehf || ''" @change="setFilter('ehf', $event.target.value)" title="EHF holati" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1">
               <option value="">Barcha EHF holatlari</option><option value="sended">Imzo kutilmoqda</option><option value="signed">Tasdiqlangan</option><option value="deleted">O‘chirilgan</option><option value="rejected">Rad etilgan</option><option value="drafts">Qoralama</option><option value="onec_only">Faqat 1C ro‘yxatida</option>
             </select>
-            <input x-show="mode==='didox'" type="date" :value="flt().from || ''" @change="setFilter('from', $event.target.value)" title="Jadval sanasi — dan" class="rounded border p-1 text-slate-900">
-            <input x-show="mode==='didox'" type="date" :value="flt().to || ''" @change="setFilter('to', $event.target.value)" title="Jadval sanasi — gacha" class="rounded border p-1 text-slate-900">
+            <input x-show="mode==='didox' && ehfMore()" type="date" :value="flt().from || ''" @change="setFilter('from', $event.target.value)" title="Jadval sanasi — dan" class="rounded border p-1 text-slate-900">
+            <input x-show="mode==='didox' && ehfMore()" type="date" :value="flt().to || ''" @change="setFilter('to', $event.target.value)" title="Jadval sanasi — gacha" class="rounded border p-1 text-slate-900">
             <input :value="flt().q" @input="setFilter('q', $event.target.value)" placeholder="Qidirish: kontragent, STIR, №, maqsad"
                    class="flex-1 min-w-[180px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1">
+            <button x-show="mode==='didox'" @click="moreFilters = !moreFilters" :aria-expanded="ehfMore()" class="rounded-lg border border-slate-300 dark:border-slate-700 px-2 py-1">Sana va holat</button>
             <button x-show="filterActive()" @click="resetFilter()" class="rounded-lg px-2 py-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">✕ Tozalash</button>
             <span x-show="filterActive()" class="text-slate-500" x-text="visibleRows().length + ' / ' + rows.length + ' qator · ' + fmt(visibleSum()) + ' so\'m'"></span>
           </div>
@@ -1354,7 +1392,7 @@
       </div>
 
       <!-- Ommaviy xavfsiz amal paneli -->
-      <div x-show="rows.length" class="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-4 py-3 flex flex-wrap items-center gap-3">
+      <div x-show="rows.length && !snap?.read_only" class="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-4 py-3 flex flex-wrap items-center gap-3">
         <div class="text-xs text-slate-500 dark:text-slate-400">
           <span x-text="'Tanlangan: ' + selCount() + ' ta · ' + fmt(selSum()) + ' so\'m'"></span>
           <span class="hidden sm:inline"> · 🛡️ Dublikat va farqli qatorlarni tanlab bo'lmaydi</span>
@@ -1465,10 +1503,10 @@
 
   <!-- 🤖 AI tugmasi (har bir sahifada) -->
   <button x-show="!chatOpen" @click="openChat()" class="fixed z-30 right-4 bottom-20 rounded-full bg-violet-600 hover:bg-violet-700 text-white shadow-lg px-4 py-3 text-sm font-semibold flex items-center gap-2"
-          :class="aiButtonPos()">🤖 <span class="hidden sm:inline">AI Buxgalter Copilot</span></button>
+          :class="aiButtonPos()" title="AI yordamchidan so‘rash">🤖 <span class="hidden sm:inline">Savol berish</span></button>
 
   <!-- Telefon: pastki menyu -->
-  <nav class="lg:hidden shrink-0 grid grid-cols-6 border-t border-slate-200/70 dark:border-slate-800 bg-white/90 dark:bg-slate-950/90 backdrop-blur" style="padding-bottom: env(safe-area-inset-bottom)">
+  <nav class="lg:hidden shrink-0 grid grid-cols-5 border-t border-slate-200/70 dark:border-slate-800 bg-white/90 dark:bg-slate-950/90 backdrop-blur" style="padding-bottom: env(safe-area-inset-bottom)">
     <template x-for="p in pages()" :key="p.id">
       <a :href="'#/' + p.id" class="relative flex flex-col items-center py-1.5 text-[10px] font-medium"
          :class="page===p.id ? 'text-slate-900 dark:text-white' : 'text-slate-400'">
@@ -1829,6 +1867,7 @@ function app() {
   return {
     ehfFrom: '', ehfTo: '',
     mode: 'vipiska', page: 'home', dark: false, drag: false, chatOpen: false,
+    today: null, todayAll: false, homeDetails: (() => { try { return localStorage.getItem('bx_home_details') === '1'; } catch (e) { return false; } })(), ehfPeriod: false, moreFilters: false,
     dash: null, dashLoading: false, hov: {}, topSide: 'debitor', stock: null, stockLoading: false, stockSearch: '', stockCache: {}, cmpFilter: 'all', notionHelp: false, skladProvider: 'notion', gsInfo: null,
     stockSrc: (() => { try { return localStorage.getItem('stockSrc') || '1c'; } catch (e) { return '1c'; } })(),
     balAccount: '40.10', bal: null, balLoading: false, balSearch: '',
@@ -1887,7 +1926,7 @@ function app() {
       const bank = v ? (v.kpis.ready || v.exportable || 0) : 0;
       const didox = d ? d.rows.filter(r => r.reconcile ? r.reconcile === 'missing' : ['new', 'unchecked'].includes(r.status) && !r.posted).length : 0;
       return [
-        { id: 'home', icon: '🏠', label: 'Bosh sahifa', short: 'Bosh' },
+        { id: 'home', icon: '☀️', label: 'Bugun', short: 'Bugun' },
         { id: 'bank', icon: '🏦', label: 'Bank vipiskalari', short: 'Bank', badge: bank || '' },
         { id: 'didox', icon: '📑', label: 'EHF fakturalar', short: 'EHF', badge: didox || '' },
         { id: 'stock', icon: '📦', label: 'Sklad va qoldiqlar', short: 'Sklad' },
@@ -1895,7 +1934,7 @@ function app() {
       ];
     },
     isWork() { return ['bank', 'didox'].includes(this.page); },
-    navLabel(p) { return { home: 'Bosh sahifa', settings: 'Sozlamalar' }[p.id] || p.short; },
+    navLabel(p) { return { settings: 'Sozlamalar' }[p.id] || p.short; },
     initials(name) {
       const w = String(name || '?').trim().split(/\s+/);
       return ((w[0] || '?')[0] + (w[1] ? w[1][0] : '')).toUpperCase();
@@ -1911,7 +1950,7 @@ function app() {
       if (this.noFirms) return;
       if (page === 'bank' && this.mode !== 'vipiska') this.switchMode('vipiska');
       else if (page === 'didox' && this.mode !== 'didox') this.switchMode('didox');
-      else if (page === 'home') await this.loadDash();
+      else if (page === 'home') await Promise.all([this.loadToday(), this.loadDash()]);
       else if (page === 'stock' && !this.stock) await this.loadStock();
     },
     openChat() { this.chatOpen = true; this.scrollChat(); },
@@ -1920,6 +1959,43 @@ function app() {
       if (this.isWork() && this.draftsOpen && this.drafts.length) return 'lg:bottom-auto lg:top-20';
       return this.isWork() && this.rows.length ? 'lg:bottom-24' : 'lg:bottom-6';
     },
+
+    // ---------------- ☀️ Bugun
+    async loadToday() { const t = await this.api('/api/today'); if (t) this.today = t; },
+    todayLabel() {
+      const d = new Date(), m = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+      return d.getDate() + '-' + m[d.getMonth()];
+    },
+    todayMajor() { return (this.today?.items || []).filter(i => i.level !== 'info'); },
+    todayMinor() { return (this.today?.items || []).filter(i => i.level === 'info'); },
+    todayItems() { return this.todayAll ? this.today?.items || [] : this.todayMajor(); },
+    todaySummary() {
+      if (!this.today) return 'Yuklanmoqda…';
+      const bad = this.todayMajor().filter(i => i.level === 'bad').length, warn = this.todayMajor().length - bad;
+      if (!bad && !warn) return 'Muhim ish yo‘q.';
+      return [bad ? bad + ' ta muhim ish' : '', warn ? warn + ' ta tekshirib qo‘yiladigan ish' : ''].filter(Boolean).join(', ') + '. Yuqoridan boshlang.';
+    },
+    todayOk() {
+      const o = this.today?.ok || {};
+      const t = [o.ehf ? o.ehf + ' ta faktura' : '', o.bank ? o.bank + ' ta to‘lov' : ''].filter(Boolean).join(' va ');
+      return t ? t + ' 1C bilan mos' : '';
+    },
+    openToday(i) {
+      if (i.page === 'rules') { this.openSettings('rules'); return; }
+      const mode = i.page === 'bank' ? 'vipiska' : 'didox';
+      if (i.action === 'upload') { this.go('bank'); this.$refs.file.click(); return; }
+      this.filters[mode] = { cat: 'all', dir: '', q: '', ehf: '', from: '', to: '', only: i.action === 'open' ? { title: i.title, help: i.help, ids: i.ids } : null };
+      this.go(i.page);
+      if (i.action === 'load_ehf') this.loadDidox();
+    },
+    moneyLines() {
+      const d = this.dash; if (!d) return [];
+      const f = v => v === null || v === undefined ? '—' : v ? this.fmtShort(v) : '0', b = d.balance || {}, lag = b.onec?.days_behind;
+      return [{ label: 'Bank hisobida', value: f(b.value), hint: lag > 0 ? '1C ga oxirgi to‘lov ' + lag + ' kun oldin kiritilgan' : '' },
+              { label: 'Shu oy tushgan', value: f(d.month?.kirim) }, { label: 'Shu oy to‘langan', value: f(d.month?.chiqim) },
+              { label: 'Bizga qarz', value: f(d.debts?.debitor?.total) }, { label: 'Bizning qarzimiz', value: f(d.debts?.kreditor?.total) }];
+    },
+    toggleDetails() { this.homeDetails = !this.homeDetails; try { localStorage.setItem('bx_home_details', this.homeDetails ? '1' : ''); } catch (e) {} },
 
     // ---------------- 🏠 Bosh sahifa
     async loadDash() {
@@ -2225,18 +2301,6 @@ function app() {
       const m = Math.max(...(this.dash?.weeks || []).map(w => Math.max(w.kirim, w.chiqim)), 1);
       return v ? Math.max(2, Math.round(100 * v / m)) : 0;
     },
-    todoItems() {
-      const t = this.dash?.todo || {};
-      const items = [
-        { id: 'ready', page: 'bank', icon: '🟡', text: "1C ga kiritishga tayyor to'lovlar", count: t.bank_ready, cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' },
-        { id: 'export', page: 'bank', icon: '📥', text: "1C import fayliga chiqarilmagan to'lovlar", count: this.fileMode() ? t.bank_to_export : 0, cls: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300' },
-        { id: 'diff', page: 'bank', icon: '🔴', text: 'Summa/sana farqi (1C bilan)', count: t.bank_discrepancy, cls: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300' },
-        { id: 'blocked', page: 'bank', icon: '⛔', text: "To'siqli qatorlar (qo'lda ko'rish)", count: t.bank_blocked, cls: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
-        { id: 'didox', page: 'didox', icon: '📑', text: "Didox: 1C da yo'q fakturalar", count: t.didox_pending, cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' },
-        { id: 'rules', page: 'rules', icon: '⚠️', text: "Ziddiyatli hisob qoidalari", count: t.rules_conflicts, cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' },
-      ];
-      return items.filter(i => i.count);
-    },
     sourceLabel(s) { return { odata: '🟢 OData', files: '📁 Fayllar', demo: '🧪 Demo' }[s] || s; },
 
     // ---------------- 📦 Sklad
@@ -2330,7 +2394,8 @@ function app() {
     },
     async switchFirm(id) {
       if (!id || id === this.firmId) return;
-      this.firmId = id;
+      this.firmId = id; this.today = null; this.todayAll = false;
+      Object.values(this.filters).forEach(f => f.only = null);
       try { localStorage.setItem('bx_firm', String(id)); } catch (e) {}
       this.data = { vipiska: null, didox: null }; this.selected = { vipiska: [], didox: [] };
       this.status = { onec: {}, ai: {} }; this.inspect = null; this.confirmBox = null; this.mode = 'vipiska';
@@ -2430,7 +2495,7 @@ function app() {
         if (this.ehfTo) query.set('date_to', this.ehfTo);
       }
       const s = await this.busy(this.edocsEnabled() ? "📑 E-DOCS fakturalari o‘qilmoqda…" : "📑 Didox EHF lar tekshirilmoqda…", () => this.api('/api/didox/load?' + query, { method: 'POST' }));
-      if (s) { this.selected.didox = []; this.setSnap(s); }
+      if (s) { this.selected.didox = []; this.setSnap(s); if (this.filters.didox) this.filters.didox.only = null; }
     },
     async recheck() {
       if (this.mode === 'didox') { await this.loadDidox(); return; }
@@ -2482,27 +2547,37 @@ function app() {
     },
     setFilter(k, v) {
       this.flt()[k] = v;
+      if (k === 'cat') this.flt().only = null;
       try { localStorage.setItem('bx_flt_' + this.mode, JSON.stringify({ cat: this.flt().cat, dir: this.flt().dir, ehf: this.flt().ehf || '', from: this.flt().from || '', to: this.flt().to || '' })); } catch (e) {}
     },
     resetFilter() { this.filters[this.mode] = { cat: 'all', dir: '', q: '', ehf: '', from: '', to: '' }; this.setFilter('cat', 'all'); },
-    filterActive() { const f = this.flt(); return f.cat !== 'all' || !!f.dir || !!f.q.trim() || !!f.ehf || !!f.from || !!f.to; },
+    ehfMore() { const f = this.flt(); return this.moreFilters || !!f.ehf || !!f.from || !!f.to; },
+    filterActive() { const f = this.flt(); return !!f.only || f.cat !== 'all' || !!f.dir || !!f.q.trim() || !!f.ehf || !!f.from || !!f.to; },
     rowCat(r) {
       if (this.mode === 'didox' && r.reconcile) return r.reconcile;
       if (r.posted) return 'posted';
       if (['new', 'unchecked'].includes(r.status) && (r.blockers || []).length) return 'blocked';
       return { new: 'new', duplicate: 'dup', discrepancy: 'diff', unchecked: 'unchecked' }[r.status] || 'other';
     },
+    ehfGroups() { return { g_diff: ['differences', 'deleted_in_1c'], g_look: ['partial', 'onec_only', 'correction', 'unchecked'] }; },
     ehfMetrics() {
-      const c = this.snap?.ehf_summary?.counts || {};
-      return [{label:'Yuklangan EHF', count:this.rows.filter(r=>r.reconcile!=='onec_only').length},
-              {label:'1C bilan mos', count:c.matched || 0}, {label:'1C da topilmadi', count:c.missing || 0},
-              {label:'Farq bor', count:(c.differences||0)+(c.deleted_in_1c||0)},
-              {label:'Qo‘lda ko‘rish', count:(c.partial||0)+(c.onec_only||0)+(c.correction||0)+(c.unchecked||0)}];
+      const g = this.ehfGroups(), n = (...ids) => this.rows.filter(r => ids.includes(r.reconcile)).length;
+      return [{ id: 'missing', label: '1C da yo‘q', count: n('missing'), cls: 'text-amber-600 dark:text-amber-400' },
+              { id: 'g_diff', label: 'Farq bor', count: n(...g.g_diff), cls: 'text-rose-600 dark:text-rose-400' },
+              { id: 'g_look', label: 'Ko‘rib chiqish kerak', count: n(...g.g_look), cls: '' },
+              { id: 'matched', label: 'Joyida', count: n('matched'), cls: 'text-emerald-600 dark:text-emerald-400' }];
+    },
+    ehfFresh() {
+      if (!this.snap?.loaded_at) return 'Hali yuklanmagan';
+      const p = this.snap.ehf_summary?.period;
+      return 'Yangilangan: ' + new Date(this.snap.loaded_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+        + (p ? ' · davr: ' + this.fmtDate(p.from) + ' – ' + this.fmtDate(p.to) : '');
     },
     rowCats() {
       if (this.mode === 'didox' && this.edocsEnabled()) {
         const labels = {matched:'🟢 1C bilan mos', missing:'🟡 1C da topilmadi', differences:'🔴 Rekvizitlarda farq', partial:'🟠 Tovarlar to‘liq tekshirilmadi', deleted_in_1c:'🔴 O‘chirilgan EHF, 1C da bor', onec_only:'🟠 1C da bor, EHFda topilmadi', correction:'⚪ Tuzatuvchi faktura', unchecked:'⚪ Tekshirilmagan', skipped:'Holati bo‘yicha tekshirilmaydi', deleted_replaced:'O‘chirilgan, o‘rniga boshqa faktura bor', deleted_absent:'O‘chirilgan, 1C da faol hujjat yo‘q'};
-        return [{id:'all',label:'📋 Hammasi',count:this.rows.length}, ...Object.entries(labels).map(([id,label])=>({id,label,count:this.rows.filter(r=>this.rowCat(r)===id).length}))];
+        const g = this.ehfMetrics().filter(m => m.id.startsWith('g_') && m.id === this.flt().cat);
+        return [{id:'all',label:'📋 Hammasi',count:this.rows.length}, ...g, ...Object.entries(labels).map(([id,label])=>({id,label,count:this.rows.filter(r=>this.rowCat(r)===id).length}))];
       }
       const n = (id) => this.rows.filter(r => this.rowCat(r) === id).length;
       return [
@@ -2517,7 +2592,8 @@ function app() {
     },
     visibleRows() {
       const f = this.flt(), q = f.q.trim().toLowerCase();
-      return this.rows.filter(r => (f.cat === 'all' || this.rowCat(r) === f.cat) && (!f.dir || r.direction === f.dir)
+      const group = this.ehfGroups()[f.cat], only = f.only ? new Set(f.only.ids) : null;
+      return this.rows.filter(r => (!only || only.has(r.id)) && (f.cat === 'all' || (group ? group.includes(this.rowCat(r)) : this.rowCat(r) === f.cat)) && (!f.dir || r.direction === f.dir)
         && (!f.ehf || r.ehf_status === f.ehf || (f.ehf==='deleted' && r.ehf_status==='erased') || (f.ehf==='sended' && r.ehf_status==='received'))
         && (!f.from || r.date >= f.from) && (!f.to || r.date <= f.to)
         && (!q || [r.counterparty_name, r.counterparty_1c_name, r.counterparty_inn, r.number, r.purpose]
@@ -2986,7 +3062,7 @@ function app() {
     fmtShort(v) { const a = Math.abs(v); const s = v < 0 ? '−' : ''; return a >= 1e6 ? s + (a / 1e6).toFixed(1) + ' mln' : s + this.fmt(a); },
     fmtDate(d) { return d && d.length >= 10 ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : (d || ''); },
     bar(c, v) { const m = Math.max(...c.days.map(d => Math.max(d.kirim, d.chiqim)), 1); return Math.max(0, Math.round(48 * v / m)); },
-    toast(text, type = 'info') { const id = Date.now() + Math.random(); this.toasts.push({ id, text, type }); setTimeout(() => this.toasts = this.toasts.filter(t => t.id !== id), 4200); },
+    toast(text, type = 'info') { const id = Date.now() + Math.random(); this.toasts.push({ id, text, type }); setTimeout(() => this.toasts = this.toasts.filter(t => t.id !== id), type === 'error' ? 15000 : 4200); },
     md(t) {
       const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/(^|[\s(])_(.+?)_(?=$|[\s.,!?)])/g, '$1<i>$2</i>');

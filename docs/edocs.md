@@ -52,7 +52,7 @@ Avval Chromium TLS xatosi berdi va doimiy NSS ishonch bazasiga CA qo'shish avtom
 1. Sozlamalar → Joriy firma bo‘limida STIR/JShShIRni saqlang. Sozlamalar → Ulanishlar bo‘limida “E-DOCS orqali o‘qish”ni yoqing, login/parolni kiriting va saqlang.
 2. “Ulanishni tekshirish” tugmasini bosing.
 3. “EHF” sahifasini oching. Kerak bo'lsa boshlanish/tugash sanasini tanlang; bo'sh davr API ro'yxatlaridagi barcha mavjud kirim/chiqim fakturalarni holatlari bilan oladi (10000 gacha). Kiruvchi o'chirilganlar bo'yicha qamrov cheklovini ko'ring.
-4. “E-DOCS’dan yuklash” tugmasini bosing. Manba, oxirgi yuklash vaqti va natijalar ko'rinadi.
+4. “Yangilash” tugmasini bosing (sana kerak bo‘lsa — “Davr”). Manba, oxirgi yuklash vaqti va natijalar ko'rinadi.
 
 E-DOCS natijalari ushbu integratsiyada faqat o'qiladi: UI yozish tugmalarini yashiradi va server ham yozishni rad etadi. AI tasdiqlash kartasi chiqarmaydi. Haqiqiy fakturalar demo 1C bilan solishtirilmaydi; jonli 1C ulanmagan bo'lsa “tekshirilmagan” holatida ko'rsatiladi. Muvaffaqiyatsiz qayta yuklash oldingi jadvalni o'chirmaydi.
 
