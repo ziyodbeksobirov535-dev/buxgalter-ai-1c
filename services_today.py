@@ -84,7 +84,10 @@ def _ehf(session, settings: dict, now: datetime) -> tuple[list[dict], int]:
         hours = (now - loaded).total_seconds() / 3600
     except (ValueError, TypeError):
         hours = 0
-    if hours > EHF_OLD_HOURS:
+    failed = session.auto.get("error") if session.auto.get("date") == now.astimezone().date().isoformat() and not session.auto.get("loaded") else ""
+    if failed:
+        items.append(_item("auto_failed", "warn", "Ertalabki yangilash bajarilmadi", failed, "didox", action="load_ehf", button="Yangilash"))
+    elif hours > EHF_OLD_HOURS:
         n = int(hours // 24)
         items.append(_item("ehf_old", "warn", f"Fakturalar {n} kun oldin yangilangan", "Yangi fakturalar ko‘rinishi uchun yangilang.",
                            "didox", action="load_ehf", button="Yangilash"))

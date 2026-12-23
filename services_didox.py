@@ -23,6 +23,7 @@ class DidoxError(Exception):
     def __init__(self, message: str, status: int = 502):  # 502 — Didox serveri; 400 — sozlama yetishmaydi
         super().__init__(message)
         self.status = status
+        self.auth = False  # login/parol rad etilgan — avtomatik qayta urinilmaydi
 
 
 def _demo_invoices() -> list[dict]:
@@ -104,13 +105,15 @@ def _map_invoice(d: dict) -> dict:
 
 async def fetch_invoices(settings: dict, date_from: str = "", date_to: str = "", known_ids=()) -> tuple[list[dict], str]:
     if settings.get("edocs_enabled"):
-        from services_edocs import EdocsError
+        from services_edocs import EdocsAuthError, EdocsError
         from services_edocs_api import fetch_invoices as fetch_edocs
         try:
             extra = {"known_ids": known_ids} if known_ids else {}
             return await fetch_edocs(settings, date_from=date_from, date_to=date_to, **extra), "edocs"
         except EdocsError as e:
-            raise DidoxError(str(e), status=400) from None
+            err = DidoxError(str(e), status=400)
+            err.auth = isinstance(e, EdocsAuthError)
+            raise err from None
     if date_from or date_to:
         raise DidoxError("Sana bo'yicha yuklash hozir E-DOCS manbasi uchun mavjud.", status=400)
     if settings.get("didox_demo_mode"):

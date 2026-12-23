@@ -30,9 +30,11 @@ DEFAULTS: dict[str, object] = {
     "openai_model": "gpt-4.1-mini",
     "anthropic_api_key": "",
     "anthropic_model": "claude-sonnet-5-5",
+    "morning_enabled": True,  # 🌅 har kuni ertalab fakturalarni yangilash va Telegram xabari (services_morning)
+    "morning_time": "08:30",
 }
 SECRET_KEYS = {"gemini_api_key", "openai_api_key", "anthropic_api_key"}
-BOOL_KEYS: set[str] = set()
+BOOL_KEYS: set[str] = {"morning_enabled"}
 MASK = "••••••••"
 
 # Faqat .env orqali (UI dan o'zgartirilmaydi — xavfsizlik uchun)

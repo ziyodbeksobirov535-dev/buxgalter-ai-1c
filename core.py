@@ -42,6 +42,7 @@ class Session:
     chat: list[dict] = field(default_factory=list)
     # Telegram tugmalari uchun: token -> aniq qatorlar to'plami (tugma faqat o'zi ko'rsatgan qatorlarni yozadi)
     batches: dict = field(default_factory=dict)
+    auto: dict = field(default_factory=dict)  # ertalabki avtomatik yangilash holati (services_morning)
     analyzed_with: dict = field(default_factory=dict)  # rejim -> qaysi 1C sozlamalari bilan tahlil qilingan
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -74,7 +75,7 @@ def save_session(session: Session) -> None:
         "analyzed_with": session.analyzed_with, "ehf_summary": session.ehf_summary, "ehf_history": session.ehf_history,
         "ehf_chats": session.ehf_chats,
         "business_chat": session.business_chat,
-        "chat": session.chat[-20:],
+        "chat": session.chat[-20:], "auto": session.auto,
     }
     try:
         SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
@@ -123,6 +124,7 @@ def _load_session(sid: str, firm_id: int) -> Session:
         session.ehf_chats = data.get("ehf_chats", {})
         session.business_chat = data.get("business_chat", {})
         session.analyzed_with = data.get("analyzed_with", {})
+        session.auto = data.get("auto", {})
         session.chat = [m for m in data.get("chat", []) if isinstance(m, dict)
                         and m.get("role") in ("user", "model") and isinstance(m.get("text"), str)][-20:]
     except (ValueError, KeyError, TypeError) as e:

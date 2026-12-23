@@ -4,6 +4,7 @@ Ishga tushirish:  .venv/bin/python main.py   →  http://127.0.0.1:8000
 """
 from __future__ import annotations
 
+from datetime import datetime
 import asyncio
 import json
 import logging
@@ -23,6 +24,7 @@ import accounts_uz
 import services_ai
 import services_dashboard
 import services_today
+import services_morning
 import services_files1c
 import services_notion
 import services_gsheets
@@ -53,7 +55,9 @@ async def lifespan(_app: FastAPI):
         import bot
         bot_task = asyncio.create_task(bot.run_polling())
         log.info("Telegram bot ishga tushdi (polling)")
+    morning_task = asyncio.create_task(services_morning.loop())
     yield
+    morning_task.cancel()
     if bot_task:
         bot_task.cancel()
 
@@ -436,6 +440,46 @@ async def dashboard(ctx: FirmCtx = Depends(firm_ctx)):
 def today(ctx: FirmCtx = Depends(firm_ctx)):
     """☀️ «Bugun»: qilinadigan ishlar ro'yxati — saqlangan natijadan, 1C ga so'rovsiz."""
     return services_today.build(ctx.session)
+
+
+def _morning(ctx: FirmCtx) -> dict:
+    a = ctx.session.auto
+    return {**services_morning.settings(), "bot": bool(config.TELEGRAM_BOT_TOKEN), "linked": bool(ctx.user.get("telegram_id")),
+            "last": {k: a.get(k) for k in ("date", "loaded", "sent", "error")} if a else None}
+
+
+@app.get("/api/morning")
+def morning_get(ctx: FirmCtx = Depends(firm_ctx)):
+    return _morning(ctx)
+
+
+class MorningIn(BaseModel):
+    enabled: bool
+    time: str = Field(..., max_length=5)
+
+
+@app.post("/api/morning")
+def morning_save(body: MorningIn, ctx: FirmCtx = Depends(firm_ctx)):
+    if ctx.user["role"] != "owner":
+        raise HTTPException(403, "Buni faqat administrator o'zgartiradi")
+    if not services_morning.TIME_RE.fullmatch(body.time):
+        raise HTTPException(400, "Vaqtni 00:00 dan 13:59 gacha tanlang")
+    config.save_settings({"morning_enabled": body.enabled, "morning_time": body.time})
+    db.audit(ctx.user["id"], None, "morning_updated", enabled=body.enabled, time=body.time)
+    return _morning(ctx)
+
+
+@app.post("/api/morning/test")
+async def morning_test(ctx: FirmCtx = Depends(firm_ctx)):
+    """Hozirgi ro'yxatni faqat so'ragan odamning o'z Telegram'iga yuboradi (yangilamasdan)."""
+    if not config.TELEGRAM_BOT_TOKEN or not ctx.user.get("telegram_id"):
+        raise HTTPException(400, "Avval Telegram'ni bog'lang")
+    import bot
+    try:
+        await bot.send_text(ctx.user["telegram_id"], services_morning.text(ctx.session, db.get_firm(ctx.firm_id), datetime.now().astimezone()))
+    except Exception:  # noqa: BLE001 — xato matnida token bo'lishi mumkin
+        raise HTTPException(502, "Telegram xabarni qabul qilmadi. Botga /start yozib, qayta urinib ko'ring.") from None
+    return {"ok": True}
 
 
 @app.get("/api/balances")

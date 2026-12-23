@@ -304,7 +304,7 @@ Yozishdan oldin `ВидОперации` shu bazada haqiqatan ishlatilgan nomga 
 
 ## 📱 Telegram bot + Mini App
 
-1. [@BotFather](https://t.me/BotFather) → `/newbot` → tokenni `.env` ga: `TELEGRAM_BOT_TOKEN=...`
+1. [@BotFather](https://t.me/BotFather) → `/newbot` → `telegram.command` ni ikki marta bosib, kalitni qo'ying (u `.env` ga yozadi)
 2. Mini App HTTPS talab qiladi. Masalan: `cloudflared tunnel --url http://127.0.0.1:8000` →
    chiqqan `https://...trycloudflare.com` manzilini `WEBAPP_URL=` ga yozing.
 3. Serverni qayta ishga tushiring (`start.command`) — bot server bilan birga ishlaydi.
@@ -324,6 +324,7 @@ services_1c.py       1C OData: Ref_Key, dublikat, tarixdan o'rganish, qoralama; 
 services_vipiska.py  Excel / CSV / 1CClientBankExchange parser, tahlil, payload
 services_didox.py    Didox EHF ↔ ПоступлениеТоваровУслуг
 services_rules.py    Hisob qoidalari: 1C tarixidan o'rganish, ustuvorlik, Excel
+services_morning.py   Har kuni ertalab: fakturalarni yangilash va Telegram'ga bugungi ishlar
 services_today.py     «Bugun» ro'yxati: qilinadigan ishlar (saqlangan natijadan, 1C ga so'rovsiz)
 services_dashboard.py Bosh sahifa va Sklad: 1C qoldiqlari, sverka, aylanma, qarzlar, bugungi ishlar
 services_files1c.py  1C bilan fayl orqali: Excel eksportlari → 1C nusxasi, OSV qoldiqlari, 1CClientBankExchange
@@ -352,6 +353,7 @@ Firma ichidagi so'rovlar `X-Firm-Id` sarlavhasi bilan yuboriladi; hammasi login 
 | POST | `/api/vipiska/export-1c` | 1C ga import fayli (1CClientBankExchange) |
 | GET | `/api/vipiska/checklist` | 📋 Tekshiruv ro'yxati (Excel): schyot, avans, shartnoma |
 | GET | `/api/today` | «Bugun»: qilinadigan ishlar ro'yxati (1C ga so'rovsiz) |
+| GET/POST | `/api/morning` | Ertalabki yangilash: holat; yoqish va vaqt (administrator); `/test` — o'ziga sinov xabari |
 | GET | `/api/dashboard` | Bosh sahifa: qoldiq, sverka, aylanma, qarzlar, bugungi ishlar, firmalar |
 | GET | `/api/balances?account=63.10` | Tanlangan schyot qoldig'i kontragentlar bo'yicha |
 | GET | `/api/stock` | Ombor qoldiqlari nomenklatura bo'yicha |

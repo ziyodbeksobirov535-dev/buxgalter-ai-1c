@@ -231,3 +231,14 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
 - Yangi matn yozganda: qisqa gap, atamasiz («sverka», «rekvizit», «OData» o'rniga oddiy so'z), har qatorda bitta amal.
 - Tekshiruv: `tests/test_today.py`; sun'iy nusxada kompyuter, telefon va tungi rejim ko'rildi, har tugma ochgan qatorlar soni mos keldi.
   `tests/test_ehf_filters.py` (Playwright) yangi ko'rinishga moslandi, lekin bu Mac'da brauzer yo'q — ishga tushirilmadi.
+
+## Claude: ertalabki yangilash, Telegram xabari va ranglar (2026-12-23)
+- Egasi tasdiqladi («Ha, qil»). `services_morning.py`: server ichidagi fon ishi, standart 08:30, 10 soatlik oyna (kompyuter kech yonsa ham).
+  `core.load_didox` ni chaqiradi — «Yangilash» tugmasi bilan bir xil, faqat o'qish; firmalar navbat bilan. Kuniga bir marta; tarmoq xatosida
+  ko'pi bilan 3 urinish. Login rad etilsa (`EdocsAuthError` → `DidoxError.auth`) odam qo'lda yangilamaguncha qayta urinilmaydi — buni bo'shashtirmang.
+  1C to'liq o'qilmasa kechagi natija saqlanadi. Holat `Session.auto` da.
+- Xabar faqat foydalanuvchining o'z bog'langan Telegram'iga; kontragent nomi va summa yozilmaydi. Botda `/bugun`. Bu ish 1C ga yozmaydi.
+- Bot kaliti faqat `.env` da: `telegram.command` → `telegram_setup.py` (yashirin kiritish). UI orqali kiritish ataylab yo'q.
+- Ranglar bitta joyda: `static/theme.js` (index va login). `white` ham shu yerda yumshatilgan; sahifalarga yangi hex rang yozmang.
+- Mac yonganda o'zi ishga tushish hali QO'SHILMAGAN (egasidan alohida so'raladi).
+- Tekshiruv: `tests/test_morning.py` (sun'iy). Bot kaliti yo'q bo'lgani uchun haqiqiy Telegram xabari yuborib ko'rilmagan.

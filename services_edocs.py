@@ -32,6 +32,10 @@ class EdocsError(Exception):
     pass
 
 
+class EdocsAuthError(EdocsError):
+    """Login/parol rad etildi — avtomatik qayta urinish mumkin emas."""
+
+
 def load_profile():
     try:
         p = json.loads(PROFILE_FILE.read_text('utf-8'))

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script>tailwind.config = { darkMode: 'class', theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } } };</script>
+  <script src="/static/theme.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
   <style>[x-cloak] { display: none !important; } body { -webkit-font-smoothing: antialiased; }</style>
   <script>
@@ -18,7 +18,7 @@
 <main x-data="loginPage()" x-init="init()" x-cloak class="min-h-full flex items-center justify-center p-4">
   <div class="w-full max-w-sm">
     <div class="flex items-center gap-3 justify-center mb-6">
-      <div class="h-11 w-11 rounded-2xl bg-gradient-to-br from-blue-600 to-emerald-500 grid place-items-center text-xl shadow-sm">🏦</div>
+      <div class="h-11 w-11 rounded-2xl bg-gradient-to-br from-brand-600 to-gold grid place-items-center text-xl shadow-sm">🏦</div>
       <div>
         <div class="text-lg font-bold tracking-tight">BUXGALTER AI</div>
         <div class="text-xs text-slate-500 dark:text-slate-400">1C:Buxgalteriya (O'zbekiston 3.0)</div>
@@ -59,7 +59,7 @@
             <input id="password2" type="password" x-model="password2" autocomplete="new-password" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm">
           </div>
           <div x-show="error" class="rounded-lg bg-rose-50 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-sm px-3 py-2" x-text="error"></div>
-          <button :disabled="busy" class="w-full rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5"
+          <button :disabled="busy" class="w-full rounded-lg bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5"
                   x-text="busy ? '⏳ …' : (state === 'setup' ? 'Akkauntni yaratish' : 'Kirish')"></button>
         </form>
       </template>

@@ -10,6 +10,7 @@ import html
 import io
 import logging
 import re
+from datetime import datetime
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
@@ -23,6 +24,7 @@ import core
 import db
 import services_ai
 import services_files1c as files1c
+import services_morning
 from services_1c import ODataError
 from services_vipiska import StatementError
 
@@ -236,6 +238,13 @@ def firms_keyboard(user: dict, current_id: int | None) -> InlineKeyboardMarkup:
         for f in db.list_firms(user)])
 
 
+@router.message(Command("bugun"))
+async def cmd_bugun(m: Message) -> None:
+    ctx = await need_context(m)
+    if ctx:
+        await m.answer(services_morning.text(ctx[2], ctx[1], datetime.now().astimezone()))
+
+
 @router.message(Command("firma"))
 async def cmd_firma(m: Message) -> None:
     ctx = await need_context(m)
@@ -416,12 +425,19 @@ async def on_text(m: Message) -> None:
     await m.answer(md_to_html(res["reply"]), reply_markup=InlineKeyboardMarkup(inline_keyboard=kb) if kb else None)
 
 
+async def send_text(telegram_id: int, text: str) -> None:
+    """Bog'langan foydalanuvchining o'ziga xabar (ertalabki ro'yxat)."""
+    async with Bot(config.TELEGRAM_BOT_TOKEN, default=DefaultBotProperties(parse_mode="HTML")) as bot:
+        await bot.send_message(telegram_id, text[:4000])
+
+
 async def run_polling() -> None:
     bot = Bot(config.TELEGRAM_BOT_TOKEN, default=DefaultBotProperties(parse_mode="HTML"))
     dp = Dispatcher()
     dp.include_router(router)
     try:
         await bot.set_my_commands([BotCommand(command="start", description="Boshlash"),
+                                   BotCommand(command="bugun", description="Bugungi ishlar"),
                                    BotCommand(command="firma", description="Firmani tanlash"),
                                    BotCommand(command="link", description="Akkauntni bog'lash: /link 123456"),
                                    BotCommand(command="namuna", description="Test vipiska fayli")])

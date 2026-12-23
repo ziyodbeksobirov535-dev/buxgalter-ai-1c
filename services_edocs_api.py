@@ -14,14 +14,14 @@ import re
 
 import httpx
 
-from services_edocs import EdocsError
+from services_edocs import EdocsAuthError, EdocsError
 
 API_BASE = 'https://api.edocs.uz/v1.0.1/'
 
 
 def _body(response: httpx.Response) -> dict:
     if response.status_code in (401, 403):
-        raise EdocsError('E-DOCS kirishga ruxsat bermadi. Login/parol va hisob huquqlarini tekshiring; qayta urinish bajarilmadi.')
+        raise EdocsAuthError('E-DOCS kirishga ruxsat bermadi. Login/parol va hisob huquqlarini tekshiring; qayta urinish bajarilmadi.')
     if not 200 <= response.status_code < 300:
         raise EdocsError(f'E-DOCS HTTP {response.status_code} javobini berdi. Hisob tekshirilmadi.')
     try:
@@ -40,7 +40,7 @@ def _credentials(settings):
         # Bulut bindinglari faqat aynan shu firma uchun ishlatiladi.
         settings.update(edocs_login=os.getenv('EDOCS_LOGIN'), edocs_password=os.getenv('EDOCS_PASSWORD'))
     if not settings.get('edocs_login') or not settings.get('edocs_password'):
-        raise EdocsError('E-DOCS login va parolini firma sozlamalariga kiriting.')
+        raise EdocsAuthError('E-DOCS login va parolini firma sozlamalariga kiriting.')
     if not expected.isascii() or not expected.isdigit() or len(expected) not in (9, 14):
         raise EdocsError('Avval firma STIR/JShShIRini sozlamalarga kiriting.')
     return settings, expected
@@ -59,7 +59,7 @@ async def _session(settings, transport=None):
             client.headers['Authorization'] = f'Bearer {token}'
             profile = _body(await client.get('profile'))
             if str(profile.get('tin') or profile.get('personalNum') or '') != expected:
-                raise EdocsError('E-DOCS profilidagi firma STIRi mos emas. Hujjatlar olinmadi.')
+                raise EdocsAuthError('E-DOCS profilidagi firma STIRi mos emas. Hujjatlar olinmadi.')
             yield client, expected
     except httpx.HTTPError:
         raise EdocsError('api.edocs.uz xizmatiga ulanish bajarilmadi. Tarmoq yoki TLS ulanishini tekshiring.') from None
