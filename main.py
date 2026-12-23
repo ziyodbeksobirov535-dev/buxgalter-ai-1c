@@ -463,7 +463,7 @@ def morning_save(body: MorningIn, ctx: FirmCtx = Depends(firm_ctx)):
     if ctx.user["role"] != "owner":
         raise HTTPException(403, "Buni faqat administrator o'zgartiradi")
     if not services_morning.TIME_RE.fullmatch(body.time):
-        raise HTTPException(400, "Vaqtni 00:00 dan 13:59 gacha tanlang")
+        raise HTTPException(400, "Vaqtni 00:00 dan 11:59 gacha tanlang")
     config.save_settings({"morning_enabled": body.enabled, "morning_time": body.time})
     db.audit(ctx.user["id"], None, "morning_updated", enabled=body.enabled, time=body.time)
     return _morning(ctx)

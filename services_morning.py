@@ -20,10 +20,10 @@ from services_1c import ODataError
 from services_didox import DidoxError
 
 log = logging.getLogger("buxgalter.morning")
-WINDOW_HOURS = 10
+WINDOW_HOURS = 12
 MAX_TRIES = 3
 RETRY_MINUTES = 15
-TIME_RE = re.compile(r"(?:0\d|1[0-3]):[0-5]\d")  # 00:00–13:59: «ertalab» oynasi kun ichida qolsin
+TIME_RE = re.compile(r"(?:0\d|1[01]):[0-5]\d")  # 00:00–11:59: oyna shu kun ichida tugasin
 MONTHS = "yanvar fevral mart aprel may iyun iyul avgust sentabr oktabr noyabr dekabr".split()
 ICONS = {"bad": "🔴", "warn": "🟡"}
 
@@ -100,6 +100,7 @@ async def refresh(session, now: datetime) -> None:
         a.pop("auth_failed_at", None)
     except (DidoxError, ODataError) as e:
         a["error"] = str(e)
+        a["wait"] = max(RETRY_MINUTES, -(-getattr(e, "wait_seconds", 0) // 60))
         if getattr(e, "auth", False):
             a["auth_failed_at"] = now.isoformat()
     except Exception:  # fon ishi serverni to'xtatmasin; tafsilot logda
@@ -119,7 +120,7 @@ async def run_one(user: dict, firm: dict, now: datetime, send) -> None:
     if loaded and loaded.astimezone(now.tzinfo).date() == now.date():
         a.update(loaded=True, error="")  # bugun allaqachon yangilangan — ortiqcha so'rov yo'q
     if not a["loaded"] and not blocked and a["tries"] < MAX_TRIES:
-        waited = not a.get("last_try") or now - datetime.fromisoformat(a["last_try"]) >= timedelta(minutes=RETRY_MINUTES)
+        waited = not a.get("last_try") or now - datetime.fromisoformat(a["last_try"]) >= timedelta(minutes=a.get("wait", RETRY_MINUTES))
         if session.lock.locked() or not waited:
             return
         await refresh(session, now)

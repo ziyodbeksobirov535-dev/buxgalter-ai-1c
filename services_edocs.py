@@ -36,6 +36,14 @@ class EdocsAuthError(EdocsError):
     """Login/parol rad etildi — avtomatik qayta urinish mumkin emas."""
 
 
+class EdocsLimitError(EdocsError):
+    """E-DOCS «juda ko'p so'rov» (429) dedi — aytilgan vaqtcha kutish kerak."""
+
+    def __init__(self, seconds: int = 0):
+        super().__init__('E-DOCS hozircha kutishni so‘radi (juda ko‘p so‘rov). Bir soatlardan keyin qayta yangilang.')
+        self.seconds = seconds
+
+
 def load_profile():
     try:
         p = json.loads(PROFILE_FILE.read_text('utf-8'))

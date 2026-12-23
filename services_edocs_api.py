@@ -9,19 +9,42 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from datetime import date
 import math
+import asyncio
 import os
 import re
 
 import httpx
 
-from services_edocs import EdocsAuthError, EdocsError
+from services_edocs import EdocsAuthError, EdocsError, EdocsLimitError
 
 API_BASE = 'https://api.edocs.uz/v1.0.1/'
+PACE = .2            # hujjatlar orasidagi tanaffus, s — E-DOCS serverini band qilmaslik uchun
+LIMIT_WAIT = 60      # 429 da standart kutish, s (E-DOCS o'zi aytgan bo'lsa — o'sha)
+LIMIT_WAIT_MAX = 180  # bundan uzoq kutish so'ralsa — to'xtaymiz
+LIMIT_RETRIES = 2
+
+
+def _retry_after(response) -> int:
+    value = response.headers.get('retry-after', '')
+    return int(value) if value.isdigit() else 0
+
+
+async def _get(client, url, **kw):
+    """O'qish: shoshilmasdan; 429 da aytilganicha kutadi. Kirish (POST) hech qachon takrorlanmaydi."""
+    for attempt in range(LIMIT_RETRIES + 1):
+        await asyncio.sleep(PACE)
+        response = await client.get(url, **kw)
+        wait = _retry_after(response) or LIMIT_WAIT
+        if response.status_code != 429 or attempt == LIMIT_RETRIES or wait > LIMIT_WAIT_MAX:
+            return response
+        await asyncio.sleep(wait)
 
 
 def _body(response: httpx.Response) -> dict:
     if response.status_code in (401, 403):
         raise EdocsAuthError('E-DOCS kirishga ruxsat bermadi. Login/parol va hisob huquqlarini tekshiring; qayta urinish bajarilmadi.')
+    if response.status_code == 429:
+        raise EdocsLimitError(_retry_after(response))
     if not 200 <= response.status_code < 300:
         raise EdocsError(f'E-DOCS HTTP {response.status_code} javobini berdi. Hisob tekshirilmadi.')
     try:
@@ -57,7 +80,7 @@ async def _session(settings, transport=None):
             if not isinstance(token, str) or not token.strip():
                 raise EdocsError('E-DOCS autentifikatsiya tokenini bermadi. Hisob tekshirilmadi.')
             client.headers['Authorization'] = f'Bearer {token}'
-            profile = _body(await client.get('profile'))
+            profile = _body(await _get(client, 'profile'))
             if str(profile.get('tin') or profile.get('personalNum') or '') != expected:
                 raise EdocsAuthError('E-DOCS profilidagi firma STIRi mos emas. Hujjatlar olinmadi.')
             yield client, expected
@@ -168,7 +191,7 @@ async def fetch_invoices(settings, *, transport=None, date_from='', date_to='', 
             if date_to: params['dateMax'] = date_to
             ids, total = [], None
             for page in range(1, 202):
-                body = _body(await client.get('documents', params={**params, 'page': page}))
+                body = _body(await _get(client, 'documents', params={**params, 'page': page}))
                 rows, count = body.get('docs'), body.get('totalDocs')
                 if not isinstance(rows, list) or type(count) is not int or count < 0 or body.get('page') != page:
                     raise EdocsError('E-DOCS sahifalash formati o‘zgargan. Import to‘xtatildi.')
@@ -205,7 +228,7 @@ async def fetch_invoices(settings, *, transport=None, date_from='', date_to='', 
         invoices = []
         previous_keys = {(p.get('flow'), p.get('id')) for p in known_ids}
         for io, fid in all_ids:
-            response = await client.get('documents/factura/' + fid)
+            response = await _get(client, 'documents/factura/' + fid)
             if response.status_code == 404 and (io, fid) in previous_keys:
                 message = 'Avval yuklangan ayrim EHF tafsilotlari manbada ochilmadi; 1C teskari nazoratini ko‘ring.'
                 if message not in warnings: warnings.append(message)
@@ -221,7 +244,6 @@ async def fetch_invoices(settings, *, transport=None, date_from='', date_to='', 
 
 def main() -> int:
     """Bulutdagi maxfiy bindinglar orqali qiymatlarni chiqarmasdan tekshirish."""
-    import asyncio
     import argparse
     parser = argparse.ArgumentParser(description='E-DOCS o‘qish sinovi')
     parser.add_argument('--fetch', action='store_true')

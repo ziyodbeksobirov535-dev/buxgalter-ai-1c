@@ -1014,7 +1014,7 @@
               <p class="mt-1 text-slate-500 dark:text-slate-400">Dastur fakturalarni o‘zi yangilaydi va bugungi ishlar ro‘yxatini Telegram’ingizga yuboradi. 1C da hech narsa o‘zgarmaydi.</p></div>
             <div x-show="morning" class="flex flex-wrap items-center gap-3">
               <label class="flex items-center gap-2"><input type="checkbox" class="rounded" :checked="morning?.enabled" :disabled="!me?.is_owner" @change="saveMorning({ enabled: $event.target.checked })"> Yoqilgan</label>
-              <label class="flex items-center gap-2">Soat <input type="time" min="00:00" max="13:59" :value="morning?.time" :disabled="!me?.is_owner" @change="saveMorning({ time: $event.target.value })" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1"></label>
+              <label class="flex items-center gap-2">Soat <input type="time" min="00:00" max="11:59" :value="morning?.time" :disabled="!me?.is_owner" @change="saveMorning({ time: $event.target.value })" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1"></label>
               <button x-show="morning?.bot && me?.user.telegram_id" @click="testMorning()" class="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5">Hozir sinab ko‘rish</button>
             </div>
             <p class="text-[13px] text-slate-500 dark:text-slate-400" x-text="morningStatus()"></p>

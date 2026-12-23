@@ -71,7 +71,7 @@ def test_state_survives_restart(world):
 
 
 def test_disabled_late_or_already_refreshed_makes_no_requests(world):
-    world.tick(NOW + timedelta(hours=10))
+    world.tick(NOW + timedelta(hours=12))
     config.save_settings({"morning_enabled": False})
     world.tick()
     assert world.loads == 0 and not world.sent
@@ -141,3 +141,42 @@ def test_token_is_written_without_touching_other_settings(tmp_path):
     write_token("new", env)
     assert env.read_text() == "A=1\nB=2\nTELEGRAM_BOT_TOKEN=new\n" and env.stat().st_mode & 0o777 == 0o600
     assert TOKEN_RE.fullmatch("123456:" + "a" * 35) and not TOKEN_RE.fullmatch("salom")
+
+
+def test_rate_limit_waits_an_hour_between_tries(world):
+    world.error = DidoxError("kuting")
+    world.error.wait_seconds = 3600
+    for m in range(0, 121, 5):
+        world.tick(NOW + timedelta(minutes=m))
+    assert world.loads == 3  # 0, 60, 120-daqiqa
+
+
+def test_edocs_429_login_is_not_repeated_but_reading_waits(monkeypatch):
+    import httpx
+    import services_edocs_api as api
+    from services_edocs import EdocsLimitError
+    from tests.test_edocs_api import SETTINGS
+    calls, slept = [], []
+    real_sleep = asyncio.sleep
+
+    async def sleep(s):
+        slept.append(s)
+        await real_sleep(0)
+    monkeypatch.setattr(api.asyncio, "sleep", sleep)
+
+    def login_limited(req):
+        calls.append(req.method)
+        return httpx.Response(429, headers={"Retry-After": "7200"})
+    with pytest.raises(EdocsLimitError) as e:
+        asyncio.run(api.check_connection(SETTINGS, transport=httpx.MockTransport(login_limited)))
+    assert calls == ["POST"] and e.value.seconds == 7200
+
+    tries = []
+
+    def read_limited_once(req):
+        if req.method == "POST":
+            return httpx.Response(200, json={"token": "t"})
+        tries.append(1)
+        return httpx.Response(429, headers={"Retry-After": "5"}) if len(tries) == 1 else httpx.Response(200, json={"tin": SETTINGS["inn"]})
+    asyncio.run(api.check_connection(SETTINGS, transport=httpx.MockTransport(read_limited_once)))
+    assert len(tries) == 2 and 5 in slept

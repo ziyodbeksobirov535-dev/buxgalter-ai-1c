@@ -26,6 +26,7 @@ SAMPLE_NOT_POSTED = SAMPLE_ROWS - SAMPLE_READY  # 5
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "SETTINGS_FILE", tmp_path / "settings.json")
+    monkeypatch.setattr("services_edocs_api.PACE", 0)  # testlar kutib turmasin
     monkeypatch.setattr(core, "SESSIONS_DIR", tmp_path / "sessions")
     monkeypatch.setattr(services_1c, "BLOCK_FILE", tmp_path / "onec_blocks.json")
     monkeypatch.setattr(services_files1c, "FILES_DIR", tmp_path / "onec_files")
