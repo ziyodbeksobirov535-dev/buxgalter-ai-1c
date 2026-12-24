@@ -944,7 +944,7 @@
             <div class="grid sm:grid-cols-2 gap-2">
               <input x-model="newUser.username" required placeholder="Login" autocomplete="off" autocapitalize="none" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2">
               <input x-model="newUser.full_name" placeholder="Ism-familiya" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2">
-              <input type="password" x-model="newUser.password" required placeholder="Parol (kamida 8 belgi)" autocomplete="new-password" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2">
+              <input type="password" x-model="newUser.password" required placeholder="Parol (kamida 10 belgi)" autocomplete="new-password" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2">
               <select x-model="newUser.role" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2">
                 <option value="accountant">Buxgalter — yuklaydi va 1C ga yozadi</option>
                 <option value="viewer">Kuzatuvchi — faqat ko'radi</option>
@@ -1024,7 +1024,7 @@
             <input type="text" :value="me?.user.username" autocomplete="username" class="hidden" aria-hidden="true">
             <input type="password" x-model="pwd.old" required placeholder="Joriy parol" autocomplete="current-password" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2">
             <div class="grid sm:grid-cols-2 gap-2">
-              <input type="password" x-model="pwd.new1" required placeholder="Yangi parol (kamida 8 belgi)" autocomplete="new-password" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2">
+              <input type="password" x-model="pwd.new1" required placeholder="Yangi parol (kamida 10 belgi)" autocomplete="new-password" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2">
               <input type="password" x-model="pwd.new2" required placeholder="Yangi parolni takrorlang" autocomplete="new-password" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2">
             </div>
             <p class="text-xs text-slate-500">Parol o'zgarganda boshqa barcha qurilmalardan chiqariladi.</p>

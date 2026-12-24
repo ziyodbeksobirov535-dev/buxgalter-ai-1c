@@ -14,7 +14,7 @@ import db
 import main
 from tests.conftest import DEMO_FIRM, SAMPLE_READY, SAMPLE_ROWS
 
-PASSWORD = "parol12345"
+PASSWORD = "sinov-12345"
 
 
 @pytest.fixture

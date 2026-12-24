@@ -39,7 +39,12 @@ MASK = "••••••••"
 
 # Faqat .env orqali (UI dan o'zgartirilmaydi — xavfsizlik uchun)
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
+# Fly.io serverida bu nomni platformaning o'zi beradi — manzilni qo'lda yozish shart emas (docs/server.md)
+FLY_APP = os.getenv("FLY_APP_NAME", "").strip()
+WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip() or (f"https://{FLY_APP}.fly.dev" if FLY_APP else "")
+# Mijoz IP manzilini faqat shu sarlavhadan olamiz (uni proksi yozadi, mijoz soxtalashtira olmaydi).
+# Bo'sh — mahalliy ish yoki cloudflared tunnel.
+CLIENT_IP_HEADER = "fly-client-ip" if FLY_APP else ""
 HOST = os.getenv("HOST", "127.0.0.1")
 # Qaysi Host nomlari bilan kelgan so'rovlar qabul qilinadi (DNS rebinding hujumidan himoya).
 # WEBAPP_URL domeni avtomatik qo'shiladi; qo'shimchalarini vergul bilan: ALLOWED_HOSTS=192.168.1.10,buh.local

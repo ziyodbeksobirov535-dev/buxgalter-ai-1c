@@ -38,6 +38,8 @@ def is_local(request: Request) -> bool:
 
 
 def client_ip(request: Request) -> str:
+    if config.CLIENT_IP_HEADER:  # serverda: boshqa sarlavhalarga ishonilmaydi (login blokini aylanib o'tmasin)
+        return request.headers.get(config.CLIENT_IP_HEADER) or (request.client.host if request.client else "?")
     fwd = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for", "").split(",")[0].strip()
     return fwd or (request.client.host if request.client else "?")
 

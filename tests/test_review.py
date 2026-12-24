@@ -19,7 +19,7 @@ from services_1c import DemoOData, ODataError, OneCService
 from services_didox import DidoxError, _demo_invoices, _vat_rate, analyze_invoice, build_purchase_payload
 from tests.test_files1c import ALFA, CARD_51, COUNTERPARTIES, JOURNAL, bank, load, statement
 
-PASSWORD = "parol12345"
+PASSWORD = "sinov-12345"
 TG = 5151
 
 

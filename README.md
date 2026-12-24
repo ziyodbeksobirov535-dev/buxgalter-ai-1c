@@ -28,7 +28,7 @@ cp .env.example .env          # ixtiyoriy — standart holatda Demo rejim
 
 Yoki shunchaki **`start.command`** ni ikki marta bosing (macOS).
 
-Birinchi ochilishda **"Administrator" akkauntini yarating** (login + parol, kamida 8 belgi). Bu faqat dastur o'rnatilgan
+Birinchi ochilishda **"Administrator" akkauntini yarating** (login + parol, kamida 10 belgi). Bu faqat dastur o'rnatilgan
 kompyuterning o'zidan mumkin. Keyin brauzerda **🧪 Test Vipiska Namunasini Yuklash** tugmasini bosing. Namuna fayl
 (`sample_bank_vipiska.xlsx`) server ishga tushganda avtomatik yaratiladi va **📥 Test Vipiska faylini yuklab olish**
 tugmasi orqali ham olish mumkin.
@@ -301,6 +301,9 @@ Yozishdan oldin `ВидОперации` shu bazada haqiqatan ishlatilgan nomga 
 - 1C uchun alohida, minimal huquqli foydalanuvchi yarating.
 
 ---
+
+## 🌐 Internet serveri
+Fly.io uchun sozlama tayyor, lekin dastur hali serverga qo'yilmagan. Bosqichlar, narx va himoya: [docs/server.md](docs/server.md).
 
 ## 📱 Telegram bot + Mini App
 

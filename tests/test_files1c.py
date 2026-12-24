@@ -262,17 +262,17 @@ def test_client_bank_file_format():
 
 def test_export_endpoint_only_new_rows_and_marks_them(firm):
     load(firm, ("c.xlsx", COUNTERPARTIES), ("j.xlsx", JOURNAL))
-    user = db.create_user("buh", "parol12345", "accountant", "B", firm_ids=[firm])
-    db.create_user("kuz", "parol12345", "viewer", "K", firm_ids=[firm])
+    user = db.create_user("buh", "sinov-12345", "accountant", "B", firm_ids=[firm])
+    db.create_user("kuz", "sinov-12345", "viewer", "K", firm_ids=[firm])
     session = core.get_session(core.session_id(user["id"], firm), firm)
     session.statement = statement(bank(date(2026, 9, 10), "77", "chiqim", 5_000_000, ALFA),
                                   bank(date(2026, 10, 2), "78", "chiqim", 3_000_000, ALFA))
     asyncio.run(core._analyze_vipiska(session))
     c = TestClient(main.app, base_url="http://127.0.0.1:8000")
     h = {"X-Firm-Id": str(firm)}
-    c.post("/api/auth/login", json={"username": "kuz", "password": "parol12345"})
+    c.post("/api/auth/login", json={"username": "kuz", "password": "sinov-12345"})
     assert c.post("/api/vipiska/export-1c", headers=h, json={}).status_code == 403  # kuzatuvchi
-    c.post("/api/auth/login", json={"username": "buh", "password": "parol12345"})
+    c.post("/api/auth/login", json={"username": "buh", "password": "sinov-12345"})
     dup_id = next(r["id"] for r in session.vipiska if r["number"] == "77")
     assert c.post("/api/vipiska/export-1c", headers=h, json={"ids": [dup_id]}).status_code == 400  # 1C da bor
     assert c.post("/api/vipiska/export-1c", headers=h, json={"expected_firm_id": 1}).status_code == 409
@@ -285,9 +285,9 @@ def test_export_endpoint_only_new_rows_and_marks_them(firm):
 
 
 def test_upload_endpoint_learns_rules_and_reports_bad_files(firm):
-    db.create_user("buh", "parol12345", "accountant", "B", firm_ids=[firm])
+    db.create_user("buh", "sinov-12345", "accountant", "B", firm_ids=[firm])
     c = TestClient(main.app, base_url="http://127.0.0.1:8000")
-    c.post("/api/auth/login", json={"username": "buh", "password": "parol12345"})
+    c.post("/api/auth/login", json={"username": "buh", "password": "sinov-12345"})
     files = [("files", ("kontragent.xlsx", COUNTERPARTIES)), ("files", ("kartochka.xlsx", CARD_51)),
              ("files", ("eski.xls", b"\xd0\xcf\x11\xe0"))]
     res = c.post("/api/1c-files/upload", headers={"X-Firm-Id": str(firm)}, files=files).json()

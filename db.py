@@ -38,7 +38,8 @@ LOGIN_MAX_FAILS = 5
 LOGIN_MAX_FAILS_IP = 20
 LOGIN_LOCK = timedelta(minutes=15)
 LINK_CODE_TTL = timedelta(minutes=10)
-MIN_PASSWORD = 8
+MIN_PASSWORD = 10
+_WEAK_PASSWORD = re.compile(r"(\d+|(parol|password|qwerty|admin|administrator|buxgalter|buxgalteriya)[\d\W_]*)", re.I)
 
 FIRM_FIELDS = ("name", "inn", "onec_demo_mode", "onec_base_url", "onec_user", "onec_password", "didox_demo_mode",
                "didox_base_url", "didox_user_key", "didox_partner_token", "bank_accounts",
@@ -281,9 +282,12 @@ def verify_password(password: str, stored: str) -> bool:
         return False
 
 
-def _check_password_policy(password: str) -> None:
+def _check_password_policy(password: str, username: str = "") -> None:
     if len(password or "") < MIN_PASSWORD:
         raise DBError(f"Parol kamida {MIN_PASSWORD} belgidan iborat bo'lsin")
+    if _WEAK_PASSWORD.fullmatch(password) or len(set(password)) < 5 \
+            or (username and re.sub(r"[\d\W_]", "", password.lower()) == re.sub(r"[\d\W_]", "", username.lower())):
+        raise DBError("Bu parol juda oson. Harf va raqam aralash, login yoki \"parol\" so'zidan iborat bo'lmagan parol tanlang")
 
 
 # ---------------------------------------------------------------- boshlash
@@ -406,7 +410,7 @@ def create_user(username: str, password: str, role: str, full_name: str = "", fi
         raise DBError("Login bo'sh bo'lmasin (64 belgigacha)")
     if role not in ROLES:
         raise DBError("Noto'g'ri rol")
-    _check_password_policy(password)
+    _check_password_policy(password, username)
     with tx() as c:
         if c.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
             raise DBError("Bunday login allaqachon bor")
@@ -447,7 +451,7 @@ def update_user(user_id: int, *, role: str | None = None, active: bool | None = 
         if firm_ids is not None:
             _set_user_firms(c, user_id, firm_ids)
         if password is not None:
-            _check_password_policy(password)
+            _check_password_policy(password, row["username"])
             c.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(password), user_id))
             c.execute("DELETE FROM web_sessions WHERE user_id = ?", (user_id,))  # boshqa qurilmalardan chiqarish
     return get_user(user_id)

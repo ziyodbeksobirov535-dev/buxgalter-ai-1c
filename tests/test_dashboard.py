@@ -14,7 +14,7 @@ from services_1c import DemoOData, OneCService
 from services_vipiska import BankRow, Statement, parse_statement
 from tests.conftest import DEMO_FIRM
 
-PASSWORD = "parol12345"
+PASSWORD = "sinov-12345"
 
 
 def run(coro):

@@ -33,7 +33,7 @@ def callback(data):
 def two_firms():
     """Bir xil vipiska ikki firmada yuklangan (qator ID lari bir xil) — eng xavfli holat."""
     alfa = db.create_firm({"name": "Alfa", "inn": "305123456", "onec_demo_mode": True})["id"]
-    user = db.create_user("buh", "parol12345", "accountant", firm_ids=[DEMO_FIRM, alfa])
+    user = db.create_user("buh", "sinov-12345", "accountant", firm_ids=[DEMO_FIRM, alfa])
     db.consume_link_code(db.create_link_code(user["id"]), TG)
     return user, alfa
 
@@ -146,7 +146,7 @@ def test_web_post_with_rows_from_another_firm_is_refused(two_firms):
     import main
     user, alfa = two_firms
     client = TestClient(main.app, base_url="http://127.0.0.1:8000")
-    client.post("/api/auth/login", json={"username": "buh", "password": "parol12345"})
+    client.post("/api/auth/login", json={"username": "buh", "password": "sinov-12345"})
     demo = client.post("/api/vipiska/sample", headers={"X-Firm-Id": str(DEMO_FIRM)}).json()
     client.post("/api/vipiska/sample", headers={"X-Firm-Id": str(alfa)})
     ids = [r["id"] for r in demo["rows"] if r["selectable"]]

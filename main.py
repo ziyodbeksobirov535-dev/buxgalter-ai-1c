@@ -29,7 +29,7 @@ import services_files1c
 import services_notion
 import services_gsheets
 import services_rules
-from auth import COOKIE, FirmCtx, client_ip, current_user, firm_ctx, is_local, require_owner, require_firm_manager, firm_public, set_session_cookie
+from auth import COOKIE, FirmCtx, client_ip, current_user, firm_ctx, is_https, is_local, require_owner, require_firm_manager, firm_public, set_session_cookie
 from demo_data import build_sample_xlsx
 from services_1c import ODataError
 from services_didox import DidoxError
@@ -62,7 +62,9 @@ async def lifespan(_app: FastAPI):
         bot_task.cancel()
 
 
-app = FastAPI(title="BUXGALTER AI", version="2.0.0", lifespan=lifespan)
+# Internetga ochilganda API ro'yxati (/docs, /openapi.json) ko'rinmaydi — faqat mahalliy ishda
+_docs = {} if not config.WEBAPP_URL else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+app = FastAPI(title="BUXGALTER AI", version="2.0.0", lifespan=lifespan, **_docs)
 from business_routes import router as business_router
 app.include_router(business_router)
 # Begona domen nomi bilan kelgan so'rovlarni rad etish (DNS rebinding hujumidan himoya)
@@ -91,6 +93,12 @@ async def same_origin_only(request: Request, call_next):
         if origin and urlparse(origin).netloc != request.headers.get("host", ""):
             return JSONResponse({"detail": "So'rov boshqa saytdan keldi — rad etildi"}, status_code=403)
     response=await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    # Begona sayt sahifani o'z ichida ochib, tugmalarni aldab bostirmasin. Telegram Mini App — istisno
+    response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org")
+    if is_https(request):
+        response.headers.setdefault("Strict-Transport-Security", "max-age=15552000")
     if request.url.path.startswith('/api/business/'):
         response.headers['Cache-Control']='no-store'
     return response

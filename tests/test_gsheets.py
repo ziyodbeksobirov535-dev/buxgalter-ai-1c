@@ -18,7 +18,7 @@ from tests.conftest import DEMO_FIRM
 
 SID = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-xyz"
 EMAIL = "buxgalter@test-project.iam.gserviceaccount.com"
-PASSWORD = "parol12345"
+PASSWORD = "sinov-12345"
 VALUES = [[], ["Tovar", "Miqdor", "Birlik", "Kirim narxi NDSsiz", "Turi", "Izoh"],
           ["ВВГнг(А) 3х2,5", 120, "m", 1000, "Erkin", ""], [], ["Хомут 300", "3", "juft", "500", "", " eski "],
           ["Kabel zaxira", 50, "m", 900, "Zaxira"], ["Tugagan", 0, "m", 10]]

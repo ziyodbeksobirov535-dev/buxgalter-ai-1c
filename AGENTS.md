@@ -244,3 +244,11 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
 - Ranglar bitta joyda: `static/theme.js` (index va login). `white` ham shu yerda yumshatilgan; sahifalarga yangi hex rang yozmang.
 - Mac yonganda o'zi ishga tushish hali QO'SHILMAGAN (egasidan alohida so'raladi).
 - Tekshiruv: `tests/test_morning.py` (sun'iy). Bot kaliti yo'q bo'lgani uchun haqiqiy Telegram xabari yuborib ko'rilmagan.
+
+## Claude: internet serveriga tayyorgarlik (2026-12-24)
+- Egasi tekinroq server so'radi va Fly.io sozlamasini tayyorlashni tasdiqladi. `fly.toml`, `server_check.py` (parolsiz, har saytga bitta GET),
+  `docs/server.md`. **Hech narsa joylashtirilmagan, akkaunt ochilmagan, ma'lumot ko'chirilmagan** — 2-bosqich uchun egasining alohida roziligi kerak.
+- `FLY_APP_NAME` bo'lsa: `WEBAPP_URL` o'zi topiladi, mijoz IP si faqat `Fly-Client-IP` dan, `WEBAPP_URL` bor joyda `/docs` va `/openapi.json` yopiq.
+- Parol siyosati: kamida 10 belgi, oson parollar rad etiladi — faqat yangi/o'zgartirilgan parolga. Sahifalarda `frame-ancestors` (Telegram Mini App — istisno).
+- 2FA yo'q (egasiga taklif qilindi). Mac yonganda o'zi ishga tushish kerak emas — egasi rad etgan, qayta taklif qilmang.
+- Tekshiruv: sun'iy bo'sh nusxa Fly.io muhitiga o'xshatib ishga tushirildi (kirish, blok, begona host). Docker obrazi va haqiqiy Fly.io sinalmagan.

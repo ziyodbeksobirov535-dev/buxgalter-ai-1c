@@ -6,7 +6,7 @@ import db
 import main
 from tests.conftest import DEMO_FIRM
 
-PASSWORD = "parol12345"
+PASSWORD = "sinov-12345"
 H = {"X-Firm-Id": str(DEMO_FIRM)}
 
 

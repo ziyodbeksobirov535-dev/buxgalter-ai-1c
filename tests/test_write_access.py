@@ -14,7 +14,7 @@ from demo_data import build_sample_xlsx
 from services_1c import DemoOData, ODataError, OneCService
 from tests.conftest import DEMO_FIRM
 
-PASSWORD = "parol12345"
+PASSWORD = "sinov-12345"
 
 
 class LiveDemo(DemoOData):

@@ -11,7 +11,7 @@ import main
 import services_notion as sn
 from tests.conftest import DEMO_FIRM
 
-PASSWORD = "parol12345"
+PASSWORD = "sinov-12345"
 DB_ID = "0123456789abcdef0123456789abcdef"
 
 

@@ -1,0 +1,37 @@
+# Fly.io server sozlamasi — yo'riqnoma: docs/server.md
+# Ilova nomi bu yerda yo'q: u butun Fly.io bo'yicha yagona, har buyruqda `-a NOM` bilan beriladi.
+primary_region = "fra"  # Frankfurt
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  HOST = "0.0.0.0"
+  PORT = "8000"
+  TZ = "Asia/Tashkent"  # ertalabki yangilash server vaqti bilan ishlaydi
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "off"  # bot va ertalabki yangilash uchun doim yoniq
+  auto_start_machines = false
+
+# Baza, sessiyalar va shifrlash kaliti — server qayta ishga tushsa ham saqlanadi
+[mounts]
+  source = "buxgalter_data"
+  destination = "/app/data"
+  initial_size = "1gb"
+
+# Oddiy TCP tekshiruv: HTTP tekshiruvda begona Host nomi keladi va dastur uni rad etadi
+[checks]
+  [checks.port]
+    type = "tcp"
+    port = 8000
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
+
+# Bitta kichik mashina — bepul oylik limitga sig'adi. Ko'paytirmang: SQLite va bot faqat bitta nusxada ishlaydi.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
