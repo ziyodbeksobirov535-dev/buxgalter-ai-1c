@@ -259,3 +259,10 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
   qatorlarni 10 tadan ko'rsatadi (`task_view`, faqat saqlangan natija). Botdan E-DOCS/Didox yuklash olib tashlandi — qaytarmang (429 cheklovi).
 - Faqat shaxsiy chat (`router` filtri): guruhda javob yo'q. Xato matni chatga ham, logga ham yozilmaydi. Ulash: dasturdagi `t.me/<bot>?start=KOD` havolasi.
 - `tests/test_bot.py` — soxta Telegram sessiyasi orqali haqiqiy Dispatcher. Haqiqiy Telegram'da hali sinalmagan (kalit yo'q). 2FA ham qilinmagan.
+
+## Claude: botda qarz hisobotlari (2026-12-24)
+- Egasi so'radi: bot orqali 4010, 6010, 4310, 6310. `services_business.account_report` — faqat shu schyotning `Balance` i (`Account_Key` filtri, ~0,2 s;
+  nomlar bilan birinchi marta 2–5 s), butun balans o'qilmaydi. Teskari qoldiq alohida, kontragentsiz qator jamiga kiradi. `account_xlsx` — to'liq ro'yxat.
+- Bot: «📊 Hisobotlar», `/hisobot` yoki schyot raqamini yozish. Tugmalar firmaga bog'langan (`firm_context`), faqat GET. Keyingi sahifa/Excel 5 daqiqa
+  xotiradagi o'sha natijadan. Jonli 1C da to'rttalasining jami to'liq balans bilan 0,00 farq. Kontragent bo'yicha 1C ekrani bilan solishtirilmagan.
+- Kirishda 2FA: egasi hozircha rad etdi — serverga chiqishda qayta so'raladi. Firma egasi (`business_owner`) uchun bot hali yopiq.

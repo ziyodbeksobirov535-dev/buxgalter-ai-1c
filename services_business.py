@@ -534,3 +534,95 @@ async def document(session, kind, key):
         r = Reader(onec_for(session.firm_id), db.firm_settings(session.firm_id)['inn'], shared_refs(session.firm_id))
         await r.ready()
         return await r.document(kind,key)
+
+
+# ---------------------------------------------------------------- bitta schyot qoldig'i (Telegram hisobotlari)
+# schyot: (nomi, odatdagi tomon: +1 debet / −1 kredit, teskari qoldiq nima degani)
+ACCOUNT_REPORTS = {
+    '4010': ('Mijozlarning bizga qarzi', 1, 'Mijozlar ortiqcha to‘lagan'),
+    '6010': ('Bizning yetkazib beruvchilarga qarzimiz', -1, 'Biz ortiqcha to‘laganmiz'),
+    '4310': ('Biz bergan avanslar', 1, 'Teskari qoldiq (1C da tekshiring)'),
+    '6310': ('Mijozlardan olingan avanslar', -1, 'Teskari qoldiq (1C da tekshiring)'),
+}
+
+
+async def _account_rows(reader, code, at):
+    if reader.onec.mode == 'demo':
+        return [r for r in await reader.balances(at) if r['_code'].startswith(code)]
+    cache_key = ('accounts', code)
+    keys = reader.shared.get(cache_key)
+    if keys is None:
+        chart = await reader.onec.t.query(E_ACCOUNTS, [], top=LIMIT)
+        keys = reader.shared[cache_key] = [a['Ref_Key'] for a in chart if re.sub(r'\D', '', str(a.get('Code') or '')).startswith(code)]
+    if not keys: raise ValueError(f'1C hisoblar rejasida {code} schyoti topilmadi')
+    path = quote(f"{E_REGISTER}/Balance(Period=datetime'{at:%Y-%m-%dT%H:%M:%S}')", safe="(),='/")
+    result = []
+    for key in keys:
+        rows = await _item_rows(reader, path, [Cond('Организация_Key', 'eq', Guid(reader.org['Ref_Key'])), Cond('Account_Key', 'eq', Guid(key))])
+        if any(r.get('Account_Key') != key for r in rows): raise ValueError('1C schyot filtri tasdiqlanmadi')
+        result.extend(rows)
+    return result
+
+
+async def account_report(session, code, names=True):
+    """Schyotning hozirgi qoldig'i kontragentlar bo'yicha: bitta-ikkita tez GET, butun balans o'qilmaydi.
+
+    Odatdagi va teskari qoldiq bir-biridan ayrilmaydi — alohida ko'rsatiladi. Kontragenti yo'q qator ham jamiga kiradi."""
+    title, sign, reversed_title = ACCOUNT_REPORTS[code]
+    at = datetime.combine(datetime.now(TZ).date(), time(23, 59, 59))
+    async with LOCKS.setdefault(session.firm_id, asyncio.Lock()):
+        reader = Reader(onec_for(session.firm_id), db.firm_settings(session.firm_id)['inn'], shared_refs(session.firm_id))
+        await reader.ready()
+        groups = {False: {}, True: {}}
+        for r in await _account_rows(reader, code, at):
+            value = amount(r.get('СуммаBalance')) * sign
+            if abs(value) <= .005: continue
+            cp = next((r.get(f'ExtDimension{i}') for i in (1, 2, 3)
+                       if str(r.get(f'ExtDimension{i}_Type') or '').split('.')[-1] == E_COUNTERPARTY), None)
+            side = groups[value < 0]
+            side[cp] = side.get(cp, 0.) + abs(value)
+        out = {'code': code, 'title': title, 'reversed_title': reversed_title, 'as_of': at.date().isoformat()}
+        for name, side in (('rows', groups[False]), ('reversed', groups[True])):
+            rows = []
+            for cp, value in sorted(side.items(), key=lambda x: -x[1]):
+                rec = await reader.ref(E_COUNTERPARTY, cp) if names and cp else {}
+                rows.append({'name': rec.get('Description') or ('Nomi olinmagan' if cp else 'Kontragent ko‘rsatilmagan'),
+                             'inn': rec.get('ИНН') or rec.get('ПИНФЛ') or '', 'amount': round(value, 2)})
+            out[name] = rows
+        out['total'] = round(sum(r['amount'] for r in out['rows']), 2)
+        out['reversed_total'] = round(sum(r['amount'] for r in out['reversed']), 2)
+        return out
+
+
+def account_xlsx(data, firm_name):
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    ws.title = data['code']
+    bold = Font(bold=True)
+    day = '.'.join(reversed(data['as_of'].split('-')))
+    n = 0
+
+    def put(values, font=None):
+        nonlocal n
+        n += 1
+        for col, v in enumerate(values, 1):
+            c = ws.cell(n, col, v)
+            if isinstance(v, str): c.data_type = 's'  # «=…» bilan boshlangan nom formula bo'lib qolmasin
+            else: c.number_format = '#,##0.00' if isinstance(v, float) else '0'
+            if font: c.font = font
+    put([f"{data['code']} — {data['title']}"], bold)
+    put([f"{firm_name}, {day} holatiga"])
+    for title, rows, total in ((data['title'], data['rows'], data['total']), (data['reversed_title'], data['reversed'], data['reversed_total'])):
+        if rows is data['reversed'] and not rows: continue
+        put([])
+        if rows is data['reversed']: put([title], bold)
+        put(['№', 'Kontragent', 'STIR', 'Summa (so‘m)'], bold)
+        for i, r in enumerate(rows, 1): put([i, r['name'], r['inn'], float(r['amount'])])
+        put(['', 'Jami', '', float(total)], bold)
+    for col, width in zip('ABCD', (6, 48, 18, 22)): ws.column_dimensions[col].width = width
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

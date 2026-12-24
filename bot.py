@@ -10,6 +10,7 @@ import html
 import io
 import logging
 import re
+import time
 from datetime import datetime
 
 from aiogram import Bot, Dispatcher, F, Router
@@ -23,6 +24,7 @@ import config
 import core
 import db
 import services_ai
+import services_business as business
 import services_files1c as files1c
 import services_morning
 import services_today
@@ -39,10 +41,12 @@ USERNAME = ""  # Telegram bergan bot nomi (@siz) — "Telegram'ni bog'lash" havo
 PAGE = 10
 
 # Pastdagi doimiy tugmalar — buyruqlarni yodlash shart emas
+B_REPORTS = "📊 Hisobotlar"
 B_TODAY, B_BANK, B_ASK, B_FIRM = "☀️ Bugungi ishlar", "🏦 Vipiska tekshirish", "💬 Savol berish", "🏢 Firmani almashtirish"
 MENU = ReplyKeyboardMarkup(resize_keyboard=True, is_persistent=True, keyboard=[
-    [KeyboardButton(text=B_TODAY), KeyboardButton(text=B_BANK)],
-    [KeyboardButton(text=B_ASK), KeyboardButton(text=B_FIRM)]])
+    [KeyboardButton(text=B_TODAY), KeyboardButton(text=B_REPORTS)],
+    [KeyboardButton(text=B_BANK), KeyboardButton(text=B_ASK)],
+    [KeyboardButton(text=B_FIRM)]])
 
 WEBAPP_TEXT = "📱 Buxgalter AI Web App'ni ochish"
 
@@ -210,6 +214,7 @@ async def welcome(m: Message, user: dict, firm: dict) -> None:
         f"🏦 Salom, {html.escape(user['full_name'] or user['username'])}!\n"
         f"Firma: <b>{html.escape(firm['name'])}</b>\n\n"
         "☀️ <b>Bugungi ishlar</b> — bugun nima qilish kerakligi\n"
+        "📊 <b>Hisobotlar</b> — kim bizga qarz, biz kimga qarzmiz\n"
         "🏦 <b>Vipiska tekshirish</b> — bank faylini yuborasiz, 1C bilan solishtiraman\n"
         "💬 <b>Savol berish</b> — oddiy so'z bilan so'raysiz\n\n"
         "Har kuni ertalab ishlar ro'yxatini o'zim yuboraman.", reply_markup=MENU)
@@ -293,17 +298,143 @@ async def cmd_bugun(m: Message) -> None:
 
 @router.callback_query(F.data.regexp(r"^task:\d+:[a-z0-9_]+:\d+$"))
 async def cb_task(c: CallbackQuery) -> None:
-    _, firm_id, code, start = c.data.split(":")
-    ctx = context_of(c.from_user.id)
+    ctx = await firm_context(c)
     if not ctx:
-        return await c.answer("Ruxsat yo'q", show_alert=True)
-    if int(firm_id) != ctx[1]["id"]:  # firma almashgan — boshqa firmaning ro'yxatini ko'rsatmaymiz
-        return await c.answer("Bu boshqa firmaning ro'yxati. «Bugungi ishlar»ni qayta bosing.", show_alert=True)
+        return
+    _, _, code, start = c.data.split(":")
     view = task_view(ctx[2], code, int(start))
     if not view:
         return await c.answer("Ro'yxat yangilangan. «Bugungi ishlar»ni qayta bosing.", show_alert=True)
     await c.answer()
     await c.message.answer(view[0], reply_markup=view[1])
+
+
+# ---------------------------------------------------------------- hisobotlar: 4010, 6010, 4310, 6310
+REPORT_LABELS = {"4010": "👥 Mijozlar bizga qarz", "6010": "🏭 Biz qarzdormiz", "4310": "➡️ Bergan avansimiz", "6310": "⬅️ Olgan avansimiz"}
+REPORT_KEEP = 300  # soniya: keyingi sahifa va Excel aynan ko'rilgan natijadan
+_reports: dict[tuple, tuple[float, dict]] = {}
+
+
+def reports_keyboard(firm_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"{label} · {code}", callback_data=f"acc:{firm_id}:{code}:0")] for code, label in REPORT_LABELS.items()]
+        + [[InlineKeyboardButton(text="🧮 Hammasi bir ko'rinishda", callback_data=f"accs:{firm_id}")]])
+
+
+async def report_data(session: core.Session, code: str, fresh: bool) -> dict:
+    key = (session.firm_id, core.onec_fingerprint(session.firm_id), code)
+    hit = _reports.get(key)
+    if not fresh and hit and time.monotonic() - hit[0] < REPORT_KEEP:
+        return hit[1]
+    data = await business.account_report(session, code)
+    if len(_reports) > 100:
+        _reports.clear()
+    _reports[key] = (time.monotonic(), data)
+    return data
+
+
+def report_view(data: dict, firm: dict, start: int) -> tuple[str, InlineKeyboardMarkup]:
+    rows, code = data["rows"], data["code"]
+    day = ".".join(reversed(data["as_of"].split("-")))
+    lines = [f"<b>{code} — {html.escape(data['title'])}</b>", f"{html.escape(firm['name'])}, {day} holatiga", ""]
+    if start == 0:
+        lines += [f"Jami: <b>{money(data['total'])}</b> ({len(rows)} ta kontragent)"]
+        if data["reversed"]:
+            lines += [f"⚠️ {html.escape(data['reversed_title'])}: {money(data['reversed_total'])} ({len(data['reversed'])} ta, Excelda)"]
+        lines.append("")
+    if not rows:
+        lines.append("Qoldiq yo'q.")
+    lines += [f"{i}. {html.escape(r['name'][:45])}\n    <b>{money(r['amount'])}</b>" for i, r in enumerate(rows[start:start + PAGE], start + 1)]
+    kb, left = [], len(rows) - start - PAGE
+    if left > 0:
+        kb.append([InlineKeyboardButton(text=f"Yana {min(left, PAGE)} ta ({left} ta qoldi)", callback_data=f"acc:{firm['id']}:{code}:{start + PAGE}")])
+    if rows or data["reversed"]:
+        kb.append([InlineKeyboardButton(text="📎 To'liq ro'yxat (Excel)", callback_data=f"accx:{firm['id']}:{code}")])
+    return "\n".join(lines)[:4000], InlineKeyboardMarkup(inline_keyboard=kb)
+
+
+async def send_report(m: Message, firm: dict, session: core.Session, code: str, start: int = 0) -> None:
+    wait = await m.answer("⏳ 1C dan o'qiyapman…") if start == 0 else None
+    try:
+        data = await report_data(session, code, fresh=start == 0)
+    except (ODataError, ValueError) as e:
+        text = f"⚠️ {html.escape(business.explain(e))}"
+        await (wait.edit_text(text) if wait else m.answer(text))
+        return
+    text, kb = report_view(data, firm, start)
+    await (wait.edit_text(text, reply_markup=kb) if wait else m.answer(text, reply_markup=kb))
+
+
+@router.message(Command("hisobot"))
+@router.message(F.text == B_REPORTS)
+@router.message(F.text.casefold().in_({"hisobot", "hisobotlar", "qarzdorlar", "qarzlar"}))
+async def cmd_reports(m: Message) -> None:
+    ctx = await need_context(m)
+    if ctx:
+        await m.answer("📊 Qaysi hisobot kerak?\nSchyot raqamini yozsangiz ham bo'ladi, masalan <b>4010</b>.", reply_markup=reports_keyboard(ctx[1]["id"]))
+
+
+@router.message(F.text.regexp(r"^\s*(40|60|43|63)\.?10\s*$"))
+async def report_by_number(m: Message) -> None:
+    ctx = await need_context(m)
+    if ctx:
+        await send_report(m, ctx[1], ctx[2], re.sub(r"\D", "", m.text))
+
+
+async def firm_context(c: CallbackQuery) -> tuple[dict, dict, core.Session] | None:
+    """Tugma chiqqan firma hali ham joriy firmami — boshqa firma raqamlari adashib ko'rinmasin."""
+    ctx = context_of(c.from_user.id)
+    if not ctx:
+        await c.answer("Ruxsat yo'q", show_alert=True)
+    elif int(c.data.split(":")[1]) != ctx[1]["id"]:
+        await c.answer("Bu boshqa firmaning tugmasi. Pastdagi menyudan qayta oching.", show_alert=True)
+    else:
+        return ctx
+    return None
+
+
+@router.callback_query(F.data.regexp(r"^acc:\d+:(4010|6010|4310|6310):\d+$"))
+async def cb_report(c: CallbackQuery) -> None:
+    ctx = await firm_context(c)
+    if ctx:
+        await c.answer()
+        _, _, code, start = c.data.split(":")
+        await send_report(c.message, ctx[1], ctx[2], code, int(start))
+
+
+@router.callback_query(F.data.regexp(r"^accs:\d+$"))
+async def cb_reports_all(c: CallbackQuery) -> None:
+    ctx = await firm_context(c)
+    if not ctx:
+        return
+    await c.answer()
+    _user, firm, session = ctx
+    wait = await c.message.answer("⏳ 1C dan o'qiyapman…")
+    lines = [f"🧮 <b>{html.escape(firm['name'])}</b>", ""]
+    try:
+        for code, label in REPORT_LABELS.items():
+            d = await business.account_report(session, code, names=False)
+            lines.append(f"{label} ({code})\n    <b>{money(d['total'])}</b> — {len(d['rows'])} ta")
+            if d["reversed"]:
+                lines.append(f"    ⚠️ {html.escape(d['reversed_title'])}: {money(d['reversed_total'])}")
+    except (ODataError, ValueError) as e:
+        return await wait.edit_text(f"⚠️ {html.escape(business.explain(e))}")
+    await wait.edit_text("\n".join(lines), reply_markup=reports_keyboard(firm["id"]))
+
+
+@router.callback_query(F.data.regexp(r"^accx:\d+:(4010|6010|4310|6310)$"))
+async def cb_report_excel(c: CallbackQuery) -> None:
+    ctx = await firm_context(c)
+    if not ctx:
+        return
+    await c.answer("Tayyorlanmoqda…")
+    code = c.data.split(":")[2]
+    try:
+        data = await report_data(ctx[2], code, fresh=False)
+    except (ODataError, ValueError) as e:
+        return await c.message.answer(f"⚠️ {html.escape(business.explain(e))}")
+    await c.message.answer_document(BufferedInputFile(business.account_xlsx(data, ctx[1]["name"]), f"{code}_{data['as_of']}.xlsx"),
+                                    caption=f"{code} — {html.escape(data['title'])}")
 
 
 @router.message(F.text == B_BANK)
@@ -527,6 +658,7 @@ async def run_polling() -> None:
     try:
         USERNAME = (await bot.get_me()).username or ""
         await bot.set_my_commands([BotCommand(command="bugun", description="Bugungi ishlar"),
+                                   BotCommand(command="hisobot", description="Qarzlar va avanslar"),
                                    BotCommand(command="firma", description="Firmani almashtirish"),
                                    BotCommand(command="yordam", description="Bot nimalar qila oladi")])
         if config.WEBAPP_URL.startswith("https://"):

@@ -313,7 +313,7 @@ Fly.io uchun sozlama tayyor, lekin dastur hali serverga qo'yilmagan. Bosqichlar,
 3. Serverni qayta ishga tushiring (`start.command`) — bot server bilan birga ishlaydi.
 4. **Akkauntni bog'lash:** Web App → 👤 → **🔑 Parol va Telegram** → **Kod olish** → **Telegram’da ochish** (yoki kodni botga yozing).
    Bog'lanmagan Telegram foydalanuvchilari hech narsa ko'ra olmaydi.
-5. Botda pastdagi tugmalar yetarli: Bugungi ishlar, Vipiska tekshirish, Savol berish, Firmani almashtirish. Bot faqat shaxsiy
+5. Botda pastdagi tugmalar yetarli: Bugungi ishlar, Hisobotlar (4010, 6010, 4310, 6310; Excel bilan), Vipiska tekshirish, Savol berish, Firmani almashtirish. Bot faqat shaxsiy
    chatda javob beradi. «Bugungi ishlar» saqlangan natijani ko'rsatadi — E-DOCS'ga so'rov yubormaydi.
 
 ## 📂 Tuzilma

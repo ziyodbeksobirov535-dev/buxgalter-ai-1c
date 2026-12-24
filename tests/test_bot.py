@@ -1,20 +1,23 @@
 """Bot boshidan oxirigacha: soxta Telegram orqali haqiqiy Dispatcher'ga xabar beriladi (tarmoqqa chiqilmaydi)."""
 import asyncio
+import io
 from datetime import datetime, timezone
 
 import pytest
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.base import BaseSession
-from aiogram.methods import AnswerCallbackQuery, SendMessage
+from aiogram.methods import AnswerCallbackQuery, EditMessageText, SendDocument, SendMessage
 from aiogram.types import Chat, Message, Update
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 
 import bot
 import config
 import core
 import db
 import main
+import services_business as business
 import services_ehf
 from tests.conftest import DEMO_FIRM
 
@@ -30,7 +33,8 @@ class FakeTelegram(BaseSession):
     async def make_request(self, bot_, method, timeout=None):
         self.sent.append(method)
         if isinstance(method, SendMessage):
-            return Message(message_id=len(self.sent), date=datetime.now(timezone.utc), chat=Chat(id=method.chat_id, type="private"), text=method.text)
+            return Message(message_id=len(self.sent), date=datetime.now(timezone.utc), chat=Chat(id=method.chat_id, type="private"),
+                           text=method.text).as_(bot_)
         return True
 
     async def stream_content(self, *a, **k):
@@ -157,3 +161,108 @@ def test_web_gives_ready_link(monkeypatch):
         c.post("/api/auth/login", json={"username": "ega", "password": "sinov-12345"})
         r = c.post("/api/auth/telegram-code").json()
     assert r["link"] == f"https://t.me/sinov_bot?start={r['code']}"
+
+
+# ---------------------------------------------------------------- hisobotlar 4010 / 6010 / 4310 / 6310
+ORG = "11111111-1111-1111-1111-111111111111"
+KEYS = {"40.10": "22222222-0000-0000-0000-000000000040", "60.10": "22222222-0000-0000-0000-000000000060",
+        "43.10": "22222222-0000-0000-0000-000000000043", "63.10": "22222222-0000-0000-0000-000000000063"}
+
+
+class OneC:
+    """Sun'iy jonli 1C: faqat GET, schyot filtrini serverdagidek qo'llaydi."""
+    mode = "live"
+
+    def __init__(self):
+        self.t, self.calls = self, []
+        self.balances = [("40.10", f"m{i}", 1000.0 + i) for i in range(12)] + [("40.10", "m0", 500.0), ("40.10", "m1", -70.0),
+                         ("60.10", "y1", -900.0), ("60.10", "y2", 40.0), ("60.10", None, -10.0)]
+
+    async def _metadata(self):
+        return {"sets": set()}
+
+    async def organization(self):
+        return {"Ref_Key": ORG, "ИНН": "000000000"}
+
+    async def query(self, entity, conds, **kw):
+        assert entity == business.E_ACCOUNTS
+        return [{"Ref_Key": k, "Code": c} for c, k in KEYS.items()] + [{"Ref_Key": "x", "Code": "40.20"}]
+
+    async def get(self, entity, key):
+        return {"Ref_Key": key, "Description": "=Sinov <" + key + ">", "ИНН": "000000001"}
+
+    async def _request(self, method, path):
+        self.calls.append((method, path))
+        assert method == "GET" and "/Balance(" in path and ORG in path
+        out = []
+        for code, cp, v in self.balances:
+            if KEYS[code] in path:
+                out.append({"Организация_Key": ORG, "Account_Key": KEYS[code], "СуммаBalance": v,
+                            **({"ExtDimension1": cp, "ExtDimension1_Type": "StandardODATA." + business.E_COUNTERPARTY} if cp else {})})
+        return {"value": out}
+
+
+@pytest.fixture
+def onec(linked, monkeypatch):
+    db.update_firm(DEMO_FIRM, {"inn": "000000000"})
+    business.REFS.clear(), business.LOCKS.clear(), bot._reports.clear()
+    o = OneC()
+    monkeypatch.setattr(core, "get_onec", lambda _f: o)
+    return o
+
+
+def texts(out):
+    return [m.text for m in out if isinstance(m, (SendMessage, EditMessageText))]
+
+
+def test_debtors_report_pages_and_totals(tg, onec):
+    assert [b.callback_data for b in buttons(tg(bot.B_REPORTS)[0])][:4] == [f"acc:1:{c}:0" for c in ("4010", "6010", "4310", "6310")]
+    out = tg("4010")
+    text = texts(out)[-1]
+    assert "4010 — Mijozlarning bizga qarzi" in text and "12 ta kontragent" in text and "Sinov &lt;m0&gt;" in text
+    assert bot.money(sum(1000 + i for i in range(12)) + 500) in text  # bir kontragentning ikki shartnomasi qo'shildi
+    assert "ortiqcha to‘lagan: 70 so'm" in text and text.index("m0") < text.index("m11")  # eng kattasi birinchi
+    more = buttons(out[-1])[0]
+    reads = len(onec.calls)
+    page2 = texts(tg.press(more.callback_data))[-1]
+    assert "11. " in page2 and "12. " in page2 and "13. " not in page2 and len(onec.calls) == reads  # xuddi o'sha natijadan
+
+
+def test_payables_use_credit_side_and_keep_rows_without_counterparty(tg, onec):
+    text = texts(tg("60.10"))[-1]
+    assert "Jami: <b>910 so'm</b> (2 ta kontragent)" in text and "Kontragent ko‘rsatilmagan" in text
+    assert "ortiqcha to‘laganmiz: 40 so'm" in text
+
+
+def test_summary_reads_each_account_once(tg, onec):
+    text = texts(tg.press("accs:1"))[-1]
+    assert all(c in text for c in ("(4010)", "(6010)", "(4310)", "(6310)")) and len(onec.calls) == 4
+
+
+def test_excel_has_everything_and_names_are_not_formulas(tg, onec):
+    doc = [m for m in tg.press("accx:1:4010") if isinstance(m, SendDocument)][0]
+    ws = load_workbook(io.BytesIO(doc.document.data)).active
+    cells = [[c.value for c in r] for r in ws.iter_rows()]
+    assert doc.document.filename.startswith("4010_") and sum(1 for r in cells if str(r[1]).startswith("=Sinov")) == 13
+    assert [r[3] for r in cells if r[1] == "Jami"] == [sum(1000 + i for i in range(12)) + 500, 70]
+    assert all(c.data_type != "f" for r in ws.iter_rows() for c in r)
+
+
+def test_report_never_mixes_firms_or_organizations(tg, onec, linked):
+    out = tg.press("acc:999:4010:0")
+    assert len(out) == 1 and out[0].show_alert and not onec.calls
+    db.update_firm(DEMO_FIRM, {"inn": "999999999"})
+    assert "STIRi tasdiqlanmadi" in texts(tg("4010"))[-1] and not onec.calls
+
+
+def test_report_error_is_plain_and_hides_connection(tg, onec, monkeypatch):
+    async def fail(*a):
+        raise business.ODataError("MAXFIY-URL")
+    monkeypatch.setattr(onec, "_request", fail, raising=False)
+    text = texts(tg("6310"))[-1]
+    assert "1C ma’lumoti olinmadi" in text and "MAXFIY" not in text
+
+
+def test_stranger_cannot_open_reports(tg):
+    assert "Kod olish" in tg("4010")[0].text
+    assert tg.press("acc:1:4010:0")[0].show_alert and tg.press("accx:1:4010")[0].show_alert
