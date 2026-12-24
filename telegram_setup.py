@@ -49,7 +49,7 @@ def main() -> int:
         print("❌ Telegram'ga ulanib bo'lmadi. Internetni tekshirib, qayta urining.")
         return 1
     write_token(token)
-    print(f"✅ Bot ulandi: https://t.me/{name}\n\nEndi: dasturda Sozlamalar → Akkaunt va Telegram → «Kod olish», kodni botga yuboring.")
+    print(f"✅ Bot ulandi: https://t.me/{name}\n\nEndi: dasturda Sozlamalar → Akkaunt va Telegram → «Kod olish» → «Telegram'da ochish».")
     return 0
 
 

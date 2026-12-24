@@ -252,3 +252,10 @@ Asosiy fayllar: `main.py` (API), `core.py` (sessiya, yozish darvozasi), `service
 - Parol siyosati: kamida 10 belgi, oson parollar rad etiladi — faqat yangi/o'zgartirilgan parolga. Sahifalarda `frame-ancestors` (Telegram Mini App — istisno).
 - 2FA yo'q (egasiga taklif qilindi). Mac yonganda o'zi ishga tushish kerak emas — egasi rad etgan, qayta taklif qilmang.
 - Tekshiruv: sun'iy bo'sh nusxa Fly.io muhitiga o'xshatib ishga tushirildi (kirish, blok, begona host). Docker obrazi va haqiqiy Fly.io sinalmagan.
+
+## Claude: Telegram bot soddalashtirildi (2026-12-24)
+- Egasi «oldin botni qur, token beraman» dedi. Kalit chatda qabul qilinmaydi — faqat `telegram.command` (yashirin kiritish, `.env`).
+- `bot.py`: doimiy tugmalar (Bugungi ishlar, Vipiska tekshirish, Savol berish, Firmani almashtirish); «Bugungi ishlar» ostidagi tugma aynan shu
+  qatorlarni 10 tadan ko'rsatadi (`task_view`, faqat saqlangan natija). Botdan E-DOCS/Didox yuklash olib tashlandi — qaytarmang (429 cheklovi).
+- Faqat shaxsiy chat (`router` filtri): guruhda javob yo'q. Xato matni chatga ham, logga ham yozilmaydi. Ulash: dasturdagi `t.me/<bot>?start=KOD` havolasi.
+- `tests/test_bot.py` — soxta Telegram sessiyasi orqali haqiqiy Dispatcher. Haqiqiy Telegram'da hali sinalmagan (kalit yo'q). 2FA ham qilinmagan.

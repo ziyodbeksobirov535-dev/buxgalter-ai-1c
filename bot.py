@@ -15,8 +15,8 @@ from datetime import datetime
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.filters import Command, CommandObject, CommandStart
-from aiogram.types import (BotCommand, BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup,
-                           MenuButtonWebApp, Message, WebAppInfo)
+from aiogram.types import (BotCommand, BufferedInputFile, CallbackQuery, ErrorEvent, InlineKeyboardButton,
+                           InlineKeyboardMarkup, KeyboardButton, MenuButtonWebApp, Message, ReplyKeyboardMarkup, WebAppInfo)
 
 import auth
 import config
@@ -25,11 +25,24 @@ import db
 import services_ai
 import services_files1c as files1c
 import services_morning
+import services_today
 from services_1c import ODataError
 from services_vipiska import StatementError
 
 log = logging.getLogger("buxgalter.bot")
 router = Router()
+# Faqat shaxsiy chat: bot guruhga qo'shilsa ham firma ma'lumoti begonalarga ko'rinmaydi
+router.message.filter(F.chat.type == "private")
+router.callback_query.filter(F.message.chat.type == "private")
+
+USERNAME = ""  # Telegram bergan bot nomi (@siz) — "Telegram'ni bog'lash" havolasi uchun
+PAGE = 10
+
+# Pastdagi doimiy tugmalar — buyruqlarni yodlash shart emas
+B_TODAY, B_BANK, B_ASK, B_FIRM = "☀️ Bugungi ishlar", "🏦 Vipiska tekshirish", "💬 Savol berish", "🏢 Firmani almashtirish"
+MENU = ReplyKeyboardMarkup(resize_keyboard=True, is_persistent=True, keyboard=[
+    [KeyboardButton(text=B_TODAY), KeyboardButton(text=B_BANK)],
+    [KeyboardButton(text=B_ASK), KeyboardButton(text=B_FIRM)]])
 
 WEBAPP_TEXT = "📱 Buxgalter AI Web App'ni ochish"
 
@@ -55,10 +68,10 @@ def webapp_button(text: str = WEBAPP_TEXT) -> InlineKeyboardButton | None:
 
 
 async def deny(m: Message) -> None:
-    await m.answer("🔐 Telegram akkauntingiz BUXGALTER AI ga bog'lanmagan.\n\n"
-                   "1) Web App'ga login va parol bilan kiring\n"
-                   "2) ⚙️ Sozlamalar → <b>Telegram'ni bog'lash</b> → 6 xonali kod oling\n"
-                   "3) Kodni shu yerga yuboring: <code>/link 123456</code>")
+    await m.answer("🔐 Avval botni o'z akkauntingizga bog'lang:\n\n"
+                   "1. Kompyuterda dasturni oching\n"
+                   "2. <b>Sozlamalar → Akkaunt va Telegram → Kod olish</b>\n"
+                   "3. Chiqqan 6 xonali kodni shu yerga yozing")
 
 
 def user_of(tg_id: int | None) -> dict | None:
@@ -91,7 +104,7 @@ def context_of(tg_id: int | None) -> tuple[dict, dict, core.Session] | None:
 async def need_context(m: Message) -> tuple[dict, dict, core.Session] | None:
     u=user_of(m.from_user.id if m.from_user else None)
     if u and u['role']=='business_owner':
-        await m.answer('Firma egasi uchun brauzerdagi biznes panelidan foydalaning. Telegram keyingi bosqichda qo‘shiladi.')
+        await m.answer('Firma egasi uchun ma’lumotlar hozircha faqat dasturning o‘zida ko‘rinadi.')
         return None
     ctx = context_of(m.from_user.id if m.from_user else None)
     if ctx is None:
@@ -109,10 +122,10 @@ def file_mode(snap: dict) -> bool:
 
 def source_label(snap: dict) -> str:
     if snap.get("files_mode"):
-        return "eksport fayllari (OData'siz)"
+        return "eksport fayllari"
     if snap.get("offline"):
         return "ulanmagan — ko'rish rejimi"
-    return "Demo baza" if snap.get("onec_mode") == "demo" else "OData"
+    return "Demo baza" if snap.get("onec_mode") == "demo" else "ulangan"
 
 
 def summary_text(snap: dict, firm: dict, title: str = "🏦 Vipiska tahlili") -> str:
@@ -176,31 +189,32 @@ def result_keyboard(snap: dict, user: dict, session: core.Session, mode: str = "
 
 
 @router.message(CommandStart())
-async def cmd_start(m: Message) -> None:
+async def cmd_start(m: Message, command: CommandObject | None = None) -> None:
+    code = (command.args or "").strip() if command else ""
+    if re.fullmatch(r"\d{6}", code):  # dasturdagi «Telegram'da ochish» havolasi — kodni qo'lda yozish shart emas
+        return await _link(m, code)
     ctx = await need_context(m)
-    if not ctx:
-        return
-    user, firm, _session = ctx
-    kb = []
-    btn = webapp_button()
-    if btn:
-        kb.append([btn])
-    if core.get_onec(firm["id"]).mode == "demo":  # namuna faqat Demo firmada
-        kb.append([InlineKeyboardButton(text="🧪 Test vipiskani tahlil qilish", callback_data="sample")])
-    kb.append([InlineKeyboardButton(text="📑 Didox EHF vs 1C", callback_data="didox")])
-    kb.append([InlineKeyboardButton(text=f"🏢 Firma: {firm['name'][:40]}", callback_data="firms")])
-    note = "" if btn else ("\n\n<i>Web App tugmasi uchun .env da WEBAPP_URL=https://… (HTTPS tunnel) ni sozlang.</i>")
+    if ctx:
+        await welcome(m, ctx[0], ctx[1])
+
+
+@router.message(Command("yordam", "help"))
+async def cmd_help(m: Message) -> None:
+    ctx = await need_context(m)
+    if ctx:
+        await welcome(m, ctx[0], ctx[1])
+
+
+async def welcome(m: Message, user: dict, firm: dict) -> None:
     await m.answer(
-        f"🏦 <b>BUXGALTER AI</b> — xush kelibsiz, {html.escape(user['full_name'] or user['username'])} "
-        f"({user['role_label']})!\n\n"
-        f"Joriy firma: 🏢 <b>{html.escape(firm['name'])}</b> (/firma — almashtirish)\n\n"
-        "• Bank <b>vipiska</b> faylini (.xlsx / .csv / 1CClientBankExchange .txt) shu chatga yuboring\n"
-        "• Har bir qatorni 1C da <b>dublikatga</b> tekshiraman 🛡️\n"
-        "• Schyotlarni <b>oldingi 1C yozuvlaridan</b> o'rganaman 🧠\n"
-        "• Yangilarini faqat <b>qoralama</b> sifatida kiritaman ✅\n\n"
-        "/namuna — test vipiska fayli · /firma — firmani tanlash\n"
-        "Yoki savol yozing: <i>\"Kunlik pul oqimi tahlili\"</i>" + note,
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=kb))
+        f"🏦 Salom, {html.escape(user['full_name'] or user['username'])}!\n"
+        f"Firma: <b>{html.escape(firm['name'])}</b>\n\n"
+        "☀️ <b>Bugungi ishlar</b> — bugun nima qilish kerakligi\n"
+        "🏦 <b>Vipiska tekshirish</b> — bank faylini yuborasiz, 1C bilan solishtiraman\n"
+        "💬 <b>Savol berish</b> — oddiy so'z bilan so'raysiz\n\n"
+        "Har kuni ertalab ishlar ro'yxatini o'zim yuboraman.", reply_markup=MENU)
+    if btn := webapp_button():
+        await m.answer("Dasturni telefonda ochish:", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn]]))
 
 
 async def _link(m: Message, code: str) -> None:
@@ -212,11 +226,14 @@ async def _link(m: Message, code: str) -> None:
     user = db.consume_link_code(code, tg_id)
     if not user:
         db.register_login_failure(key, db.LOGIN_MAX_FAILS)
-        await m.answer("⚠️ Kod noto'g'ri yoki muddati o'tgan. Web App'dan yangi kod oling.")
+        await m.answer("⚠️ Kod noto'g'ri yoki eskirgan. Dasturda «Kod olish»ni bosib, yangisini oling.")
         return
     db.reset_login_failures(key)
     db.audit(user["id"], None, "telegram_linked", telegram_id=tg_id)
-    await m.answer(f"✅ Bog'landi: <b>{html.escape(user['username'])}</b> ({user['role_label']}). /start ni bosing.")
+    await m.answer(f"✅ Bog'landi: <b>{html.escape(user['username'])}</b> ({user['role_label']})")
+    ctx = await need_context(m)
+    if ctx:
+        await welcome(m, ctx[0], ctx[1])
 
 
 @router.message(Command("link"))
@@ -238,14 +255,74 @@ def firms_keyboard(user: dict, current_id: int | None) -> InlineKeyboardMarkup:
         for f in db.list_firms(user)])
 
 
+def today_keyboard(session: core.Session) -> InlineKeyboardMarkup | None:
+    """Har ish ostida — aynan shu qatorlarni ochadigan tugma."""
+    items = [i for i in services_today.build(session)["items"] if i["level"] in services_morning.ICONS and i["count"]]
+    rows = [[InlineKeyboardButton(text=f"{services_morning.ICONS[i['level']]} {i['title']}"[:60],
+                                  callback_data=f"task:{session.firm_id}:{i['id']}:0")] for i in items]
+    return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+
+
+def task_view(session: core.Session, code: str, start: int) -> tuple[str, InlineKeyboardMarkup | None] | None:
+    """Bitta ishning qatorlari, PAGE tadan. Saqlangan natijadan — 1C yoki E-DOCS ga so'rov yo'q."""
+    item = next((i for i in services_today.build(session)["items"] if i["id"] == code and i["count"]), None)
+    if not item or start >= item["count"]:
+        return None
+    by_id = {r["id"]: r for r in (session.didox if item["page"] == "didox" else session.vipiska)}
+    lines = [f"<b>{html.escape(item['title'])}</b>", f"👉 {html.escape(item['help'])}", ""]
+    for rid in item["ids"][start:start + PAGE]:
+        r = by_id[rid]
+        day = ".".join(reversed(str(r["date"])[:10].split("-")))
+        lines.append(f"• №{html.escape(str(r['number'] or '—')[:30])}, {day}\n   {html.escape((r['counterparty_name'] or '—')[:45])}"
+                     f"\n   <b>{money(abs(r['amount']))}</b>")
+    left = item["count"] - start - PAGE
+    kb = None
+    if left > 0:
+        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+            text=f"Yana {min(left, PAGE)} ta ({left} ta qoldi)", callback_data=f"task:{session.firm_id}:{code}:{start + PAGE}")]])
+    return "\n".join(lines)[:4000], kb
+
+
 @router.message(Command("bugun"))
+@router.message(F.text == B_TODAY)
 async def cmd_bugun(m: Message) -> None:
     ctx = await need_context(m)
     if ctx:
-        await m.answer(services_morning.text(ctx[2], ctx[1], datetime.now().astimezone()))
+        await m.answer(services_morning.text(ctx[2], ctx[1], datetime.now().astimezone()), reply_markup=today_keyboard(ctx[2]))
+
+
+@router.callback_query(F.data.regexp(r"^task:\d+:[a-z0-9_]+:\d+$"))
+async def cb_task(c: CallbackQuery) -> None:
+    _, firm_id, code, start = c.data.split(":")
+    ctx = context_of(c.from_user.id)
+    if not ctx:
+        return await c.answer("Ruxsat yo'q", show_alert=True)
+    if int(firm_id) != ctx[1]["id"]:  # firma almashgan — boshqa firmaning ro'yxatini ko'rsatmaymiz
+        return await c.answer("Bu boshqa firmaning ro'yxati. «Bugungi ishlar»ni qayta bosing.", show_alert=True)
+    view = task_view(ctx[2], code, int(start))
+    if not view:
+        return await c.answer("Ro'yxat yangilangan. «Bugungi ishlar»ni qayta bosing.", show_alert=True)
+    await c.answer()
+    await c.message.answer(view[0], reply_markup=view[1])
+
+
+@router.message(F.text == B_BANK)
+async def ask_file(m: Message) -> None:
+    ctx = await need_context(m)
+    if ctx:
+        await m.answer(f"📎 Bank vipiskasi faylini shu yerga yuboring (Excel, CSV yoki 1C .txt).\n"
+                       f"Firma: <b>{html.escape(ctx[1]['name'])}</b>\n\nTekshiraman, 1C da hech narsa o'zgarmaydi.")
+
+
+@router.message(F.text == B_ASK)
+async def ask_question(m: Message) -> None:
+    if await need_context(m):
+        await m.answer("💬 Savolingizni oddiy yozing. Masalan:\n\n• <i>Bu oy eng ko'p kimga to'ladik?</i>\n"
+                       "• <i>Qaysi fakturalar 1C ga kiritilmagan?</i>")
 
 
 @router.message(Command("firma"))
+@router.message(F.text == B_FIRM)
 async def cmd_firma(m: Message) -> None:
     ctx = await need_context(m)
     if ctx:
@@ -301,21 +378,6 @@ async def cb_sample(c: CallbackQuery) -> None:
     await c.message.answer(summary_text(snap, firm), reply_markup=result_keyboard(snap, user, session))
 
 
-@router.callback_query(F.data == "didox")
-async def cb_didox(c: CallbackQuery) -> None:
-    ctx = context_of(c.from_user.id)
-    if not ctx:
-        return await c.answer("Ruxsat yo'q", show_alert=True)
-    user, firm, session = ctx
-    await c.answer("Didox tekshirilmoqda…")
-    try:
-        snap = await core.load_didox(session)
-    except Exception as e:  # noqa: BLE001
-        return await c.message.answer(f"⚠️ {html.escape(str(e))}")
-    await c.message.answer(summary_text(snap, firm, "📑 Didox EHF vs 1C"),
-                           reply_markup=result_keyboard(snap, user, session, "didox"))
-
-
 @router.message(F.document)
 async def on_document(m: Message, bot: Bot) -> None:
     ctx = await need_context(m)
@@ -324,7 +386,7 @@ async def on_document(m: Message, bot: Bot) -> None:
     user, firm, session = ctx
     doc = m.document
     if doc.file_size and doc.file_size > 10 * 1024 * 1024:
-        return await m.answer("⚠️ Fayl juda katta (10 MB gacha).")
+        return await m.answer("⚠️ Fayl juda katta. 10 MB gacha bo'lsin.")
     wait = await m.answer(f"⏳ 🏢 {html.escape(firm['name'])}: vipiska o'qilmoqda, 1C bilan solishtirilmoqda…")
     buf = io.BytesIO()
     await bot.download(doc, destination=buf)
@@ -425,28 +487,57 @@ async def on_text(m: Message) -> None:
     await m.answer(md_to_html(res["reply"]), reply_markup=InlineKeyboardMarkup(inline_keyboard=kb) if kb else None)
 
 
+@router.message()
+async def on_other(m: Message) -> None:
+    """Rasm, ovoz, stiker va h.k."""
+    if await need_context(m):
+        await m.answer("Men matn va bank faylini (Excel, CSV, .txt) tushunaman. Rasm yoki ovozni hali o'qiy olmayman.", reply_markup=MENU)
+
+
+@router.errors()
+async def on_error(event: ErrorEvent) -> bool:
+    """Kutilmagan xatoda foydalanuvchi javobsiz qolmasin. Xato matni chatga ham, logga ham yozilmaydi (unda kalit bo'lishi mumkin)."""
+    log.error("Bot xatosi: %s", type(event.exception).__name__)
+    upd = event.update
+    target = upd.message or (upd.callback_query.message if upd.callback_query else None)
+    if target and target.chat.type == "private":
+        try:
+            await target.answer("⚠️ Kutilmagan xato bo'ldi. Birozdan keyin qayta urinib ko'ring.")
+        except Exception:  # noqa: BLE001
+            pass
+    return True
+
+
 async def send_text(telegram_id: int, text: str) -> None:
     """Bog'langan foydalanuvchining o'ziga xabar (ertalabki ro'yxat)."""
     async with Bot(config.TELEGRAM_BOT_TOKEN, default=DefaultBotProperties(parse_mode="HTML")) as bot:
         await bot.send_message(telegram_id, text[:4000])
 
 
-async def run_polling() -> None:
-    bot = Bot(config.TELEGRAM_BOT_TOKEN, default=DefaultBotProperties(parse_mode="HTML"))
+def make_dispatcher() -> Dispatcher:
     dp = Dispatcher()
     dp.include_router(router)
+    return dp
+
+
+async def run_polling() -> None:
+    global USERNAME
+    bot = Bot(config.TELEGRAM_BOT_TOKEN, default=DefaultBotProperties(parse_mode="HTML"))
+    dp = make_dispatcher()
     try:
-        await bot.set_my_commands([BotCommand(command="start", description="Boshlash"),
-                                   BotCommand(command="bugun", description="Bugungi ishlar"),
-                                   BotCommand(command="firma", description="Firmani tanlash"),
-                                   BotCommand(command="link", description="Akkauntni bog'lash: /link 123456"),
-                                   BotCommand(command="namuna", description="Test vipiska fayli")])
+        USERNAME = (await bot.get_me()).username or ""
+        await bot.set_my_commands([BotCommand(command="bugun", description="Bugungi ishlar"),
+                                   BotCommand(command="firma", description="Firmani almashtirish"),
+                                   BotCommand(command="yordam", description="Bot nimalar qila oladi")])
         if config.WEBAPP_URL.startswith("https://"):
             await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Buxgalter AI",
                                                                         web_app=WebAppInfo(url=config.WEBAPP_URL)))
     except Exception as e:  # noqa: BLE001
-        log.warning("Bot sozlamalari o'rnatilmadi: %s", e)
-    await dp.start_polling(bot, handle_signals=False)
+        log.warning("Bot sozlamalari o'rnatilmadi: %s", type(e).__name__)
+    try:
+        await dp.start_polling(bot, handle_signals=False)
+    except Exception as e:  # noqa: BLE001 — bot ishlamasa ham dastur ishlayveradi
+        log.error("Telegram bot to'xtadi: %s. telegram.command orqali kalitni qayta kiriting.", type(e).__name__)
 
 
 if __name__ == "__main__":

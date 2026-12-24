@@ -248,7 +248,10 @@ async def telegram_firm(body: TgFirmIn, user: dict = Depends(current_user)):
 async def telegram_code(user: dict = Depends(current_user)):
     if not config.TELEGRAM_BOT_TOKEN:
         raise HTTPException(400, "Telegram bot sozlanmagan (.env dagi TELEGRAM_BOT_TOKEN)")
-    return {"code": db.create_link_code(user["id"]), "ttl_minutes": int(db.LINK_CODE_TTL.total_seconds() // 60)}
+    import bot
+    code = db.create_link_code(user["id"])
+    link = f"https://t.me/{bot.USERNAME}?start={code}" if bot.USERNAME else ""
+    return {"code": code, "link": link, "ttl_minutes": int(db.LINK_CODE_TTL.total_seconds() // 60)}
 
 
 @app.delete("/api/auth/telegram")

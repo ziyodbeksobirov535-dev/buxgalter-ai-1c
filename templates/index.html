@@ -1047,7 +1047,11 @@
                   <li>Shu sahifada «Kod olish» tugmasi chiqadi — kodni botga yuboring.</li>
                 </ol>
                 <button x-show="me?.telegram_bot" @click="getTgCode()" class="rounded-lg bg-brand-600 hover:bg-brand-700 text-white px-3 py-1.5">Kod olish</button>
-                <div x-show="tgCode" class="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">Botga yuboring: <code class="text-base font-semibold" x-text="'/link ' + tgCode"></code> <span class="text-slate-500">(10 daqiqa amal qiladi)</span></div>
+                <div x-show="tgCode" class="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">
+                  <a x-show="tgLink" :href="tgLink" target="_blank" rel="noopener" class="mb-2 inline-block rounded-lg bg-brand-600 hover:bg-brand-700 text-white px-3 py-1.5">Telegram’da ochish</a>
+                  <div><span x-text="tgLink ? 'Yoki bu kodni botga yozing:' : 'Bu kodni botga yozing:'"></span> <code class="text-base font-semibold" x-text="tgCode"></code></div>
+                  <div class="mt-1 text-slate-500">Kod 10 daqiqa ishlaydi.</div>
+                </div>
               </div>
             </template>
           </div>
@@ -1879,7 +1883,7 @@ function app() {
     settings: {}, onecTest: '', inspect: null, confirmBox: null, forceReason: '', forceAck: false,
     tg: window.Telegram && window.Telegram.WebApp, isTg: false,
     me: null, firms: [], firmId: null, noFirms: false, lastFile: null, accountGroups: [],
-    settingsTab: '', firmForm: {}, allFirms: [], users: [], audit: [], tgCode: '',
+    settingsTab: '', firmForm: {}, allFirms: [], users: [], audit: [], tgCode: '', tgLink: '',
     newFirm: { name: '', inn: '' }, newUser: { username: '', full_name: '', password: '', role: 'accountant', firm_ids: [] },
     pwd: { old: '', new1: '', new2: '' },
     rules: [], rulesSummary: {}, rulesCanEdit: false, rulesFilter: 'all', rulesSearch: '', learnMonths: 12,
@@ -3002,7 +3006,14 @@ function app() {
       return [l?.loaded ? 'Oxirgi avtomatik tekshiruv: ' + this.fmtDate(l.date) + (l.sent ? ', xabar yuborildi.' : '.') : l?.error ? 'Oxirgi urinish bajarilmadi: ' + l.error : '',
               m.bot && this.me?.user.telegram_id ? '' : 'Xabar kelishi uchun quyida Telegram’ni bog‘lang.', 'Kompyuter o‘chiq bo‘lsa, yoqilgach bajaradi.'].filter(Boolean).join(' ');
     },
-    async getTgCode() { const r = await this.api('/api/auth/telegram-code', { json: {} }); if (r) this.tgCode = r.code; },
+    async getTgCode() { const r = await this.api('/api/auth/telegram-code', { json: {} }); if (!r) return; this.tgCode = r.code; this.tgLink = r.link || ''; this.waitTgLink(r.code); },
+    async waitTgLink(code) { // kod botga yuborilgach sahifa o'zi «Bog'langan» deb yangilansin
+      for (let i = 0; i < 120 && this.tgCode === code && !this.me?.user.telegram_id; i++) {
+        await new Promise(r => setTimeout(r, 5000));
+        if (this.tgCode === code) await this.refreshFirms();
+      }
+      if (this.tgCode === code && this.me?.user.telegram_id) { this.tgCode = this.tgLink = ''; this.toast('✅ Telegram bog‘landi', 'ok'); }
+    },
     async unlinkTg() { if (await this.api('/api/auth/telegram', { method: 'DELETE' })) await this.refreshFirms(); },
     actionLabel(a) {
       const d = a.details || {};
